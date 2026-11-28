@@ -1,0 +1,98 @@
+
+.arch-app-guide-overlay.arch-welcome-mode .arch-app-guide-sheet {
+    position: relative;
+    padding: 0;
+}
+#arch-app-guide .arch-app-guide-sheet:focus,
+#arch-app-guide .arch-app-guide-sheet:focus-visible,
+#arch-app-guide .arch-app-guide-actions button:focus,
+#arch-app-guide .arch-app-guide-actions button:focus-visible { outline: none !important; }
+#arch-app-guide .arch-app-guide-actions button:focus,
+#arch-app-guide .arch-app-guide-actions button:focus-visible { box-shadow: none !important; }
+.arch-welcome {
+    --arch-welcome-logo-size: 128px;
+    --arch-welcome-final-y: clamp(120px, 28%, 174px);
+    position: absolute; inset: 0;
+    overflow: hidden; border-radius: inherit;
+    background: #fff; color: #000;
+}
+:root[data-theme="dark"] .arch-welcome { background: #000; color: #fff; }
+.arch-welcome-hero {
+    position: absolute; left: 50%; top: 50%;
+    width: var(--arch-welcome-logo-size); height: var(--arch-welcome-logo-size);
+    transform: translate(-50%, -50%);
+    isolation: isolate;
+}
+.arch-welcome-gradient {
+    position: absolute; inset: 0;
+    background: linear-gradient(115deg, #8639f5 0%, #bb3ce1 33%, #fa8052 67%, #ffac40 100%);
+    background-size: 300% 200%; background-position: 0% 50%;
+    -webkit-mask: var(--arch-welcome-logo-mask) center / contain no-repeat;
+    mask: var(--arch-welcome-logo-mask) center / contain no-repeat;
+    mask-mode: alpha;
+    opacity: 0;
+}
+.arch-welcome-logo {
+    position: relative; display: block;
+    width: 100%; height: 100%;
+    object-fit: contain;
+    filter: none;
+}
+:root[data-theme="dark"] .arch-welcome-logo { filter: invert(1); }
+.arch-welcome-final-anchor { position: absolute; top: var(--arch-welcome-final-y); width: 0; height: 0; pointer-events: none; }
+.arch-welcome-copy {
+    position: absolute;
+    top: calc(var(--arch-welcome-final-y) + var(--arch-welcome-logo-size) / 2 + 28px);
+    left: 0; right: 0;
+    width: 100%; max-width: 620px;
+    box-sizing: border-box;
+    padding: 0 24px; margin: 0 auto;
+    text-align: center;
+    opacity: 0; transform: translateY(14px);
+    visibility: hidden;
+}
+.arch-app-guide-sheet .arch-welcome-title {
+    margin: 0;
+    font-size: clamp(24px, 3vw, 32px);
+    line-height: 1.3; font-weight: 800;
+    color: inherit;
+    letter-spacing: -.03em;
+}
+.arch-welcome-subtitle {
+    margin: 12px 0 0;
+    font-size: clamp(18px, 2.1vw, 22px);
+    line-height: 1.4; font-weight: 800;
+    background: linear-gradient(105deg, #8639f5 10%, #bb3ce1 40%, #fa8052 70%, #ff9b40 100%);
+    background-clip: text; -webkit-background-clip: text;
+    color: transparent; -webkit-text-fill-color: transparent;
+}
+.arch-welcome-body { margin: 22px auto 0; max-width: 520px; font-size: 16px; line-height: 1.75; color: #50505a; text-wrap: pretty; }
+:root[data-theme="dark"] .arch-welcome-body { color: #babac5; }
+.arch-welcome-footer {
+    position: absolute; left: 50%; bottom: max(28px, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    display: flex; align-items: center; justify-content: space-between; gap: 20px;
+    width: calc(100% - 56px); max-width: 520px;
+    margin: 0; opacity: 0; visibility: hidden;
+}
+.arch-welcome-footer .arch-app-guide-step { margin: 0; }
+.arch-welcome[data-phase="reveal"] .arch-welcome-copy,
+.arch-welcome[data-phase="ready"] .arch-welcome-copy,
+.arch-welcome[data-phase="reveal"] .arch-welcome-footer,
+.arch-welcome[data-phase="ready"] .arch-welcome-footer { visibility: visible; }
+.arch-welcome[data-phase="ready"] .arch-welcome-hero { top: var(--arch-welcome-final-y); }
+.arch-welcome[data-phase="ready"] .arch-welcome-gradient { opacity: 1; background-position: 50% 50%; background-size: 100% 100%; }
+.arch-welcome[data-phase="ready"] .arch-welcome-logo { opacity: 0; }
+.arch-welcome[data-phase="ready"] .arch-welcome-copy { opacity: 1; transform: none; }
+.arch-welcome[data-phase="ready"] .arch-welcome-footer { opacity: 1; }
+/* The palette, mask, blur and speed come from the shared AI operation halo rules. */
+.arch-welcome-edge.is-active::before { animation: arch-ai-halo-flow 3.6s linear 1; }
+@media (max-height: 620px) {
+    .arch-welcome { --arch-welcome-logo-size: 96px; --arch-welcome-final-y: clamp(100px, 26%, 145px); }
+    .arch-welcome-copy { top: calc(var(--arch-welcome-final-y) + var(--arch-welcome-logo-size) / 2 + 18px); }
+    .arch-app-guide-sheet .arch-welcome-title { font-size: 23px; }
+    .arch-welcome-subtitle { margin-top: 8px; font-size: 18px; }
+    .arch-welcome-body { margin-top: 14px; font-size: 14px; line-height: 1.55; }
+    .arch-welcome-footer { bottom: max(16px, env(safe-area-inset-bottom)); }
+}
+
