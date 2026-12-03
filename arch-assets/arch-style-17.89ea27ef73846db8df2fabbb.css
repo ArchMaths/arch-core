@@ -1,0 +1,1278 @@
+/* Arch Dev Tools 源码注释 · Arch 2.0.10 本地模块，资源路径 /assets/1efa58bbbb7c3af2/arch-style-17.da57f1688a8da4d2e3ea50e2.css。 · SHA-256 da57f1688a8da4d2e3ea50e28f8dcf145fe291af15da71f18d83228858fbf08d */
+
+                    #sidebar {
+                        --arch-account-top: 20px;
+                        --arch-account-control-height: 40px;
+                        --arch-about-content-top: calc(var(--arch-account-top) + var(--arch-account-control-height) + 4px);
+                    }
+
+                    .arch-account-widget {
+                        position: absolute;
+                        top: var(--arch-account-top);
+                        right: 20px;
+                        z-index: 6;
+                        display: none;
+                        align-items: center;
+                        gap: 8px;
+                        max-width: calc(100% - 95px);
+                    }
+
+                    body:is([data-ui-mode="about"], [data-ui-mode="file"]):not(.sidebar-hidden) .arch-account-widget {
+                        display: flex;
+                    }
+
+                    body.portrait-mode #sidebar.fullscreen #about-panel {
+                        position: absolute;
+                        inset: var(--arch-about-content-top) 0 0;
+                        height: auto;
+                        padding-top: 0;
+                        padding-bottom: 90px;
+                        touch-action: pan-y;
+                        -webkit-mask-image: linear-gradient(transparent, black 12px, black calc(100% - 90px), transparent);
+                        mask-image: linear-gradient(transparent, black 12px, black calc(100% - 90px), transparent);
+                    }
+
+                    body.portrait-mode #sidebar #about-panel .menu-about-page-content {
+                        padding-top: 12px;
+                    }
+
+                    body.portrait-mode #sidebar #about-corner-img {
+                        max-height: max(0px, calc(100% - var(--arch-about-content-top) - 20px));
+                        object-fit: contain;
+                        object-position: right bottom;
+                    }
+
+                    .arch-account-widget [hidden] {
+                        display: none !important;
+                    }
+
+                    .arch-account-widget button {
+                        display: inline-flex;
+                        align-items: center;
+                        justify-content: center;
+                        box-sizing: border-box;
+                        border: 0;
+                        border-radius: 999px;
+                        background: transparent;
+                        color: var(--text-color-default);
+                        font: inherit;
+                        font-weight: 700;
+                        white-space: nowrap;
+                        cursor: pointer;
+                    }
+
+                    .arch-account-widget button:where(:not(.arch-account-toggle)):hover {
+                        background-color: rgba(128, 128, 128, 0.18);
+                    }
+
+                    .arch-account-widget img {
+                        display: block;
+                        flex: none;
+                    }
+
+                    .arch-account-notice,
+                    .arch-account-widget > .arch-account-feedback {
+                        position: relative;
+                        flex: none;
+                        width: 36px;
+                        height: 36px;
+                        padding: 5px;
+                    }
+
+                    .arch-account-notice img,
+                    .arch-account-widget > .arch-account-feedback img {
+                        width: 26px;
+                        height: 26px;
+                    }
+
+                    .notice-badge {
+                        position: absolute;
+                        top: -2px;
+                        right: -3px;
+                        min-width: 16px;
+                        height: 16px;
+                        padding: 0 4px;
+                        box-sizing: border-box;
+                        border-radius: 999px;
+                        background: #e5484d;
+                        color: #fff;
+                        font-size: 11px;
+                        font-weight: 700;
+                        line-height: 16px;
+                        text-align: center;
+                        pointer-events: none;
+                    }
+
+                    .arch-account-toggle {
+                        position: relative;
+                        z-index: 2;
+                        gap: 10px;
+                        min-width: 0;
+                        max-width: 220px;
+                        height: var(--arch-account-control-height);
+                        padding: 0 12px 0 4px;
+                    }
+
+                    .arch-avatar {
+                        display: grid;
+                        flex: none;
+                        place-items: center;
+                        width: 36px;
+                        height: 36px;
+                        box-sizing: border-box;
+                        border: 2.5px solid #09283c;
+                        border-radius: 50%;
+                        background: #000;
+                        color: #fff;
+                        font-size: 15.2px;
+                        user-select: none;
+                    }
+
+                    .arch-avatar-tier-vip {
+                        border-color: #d29922;
+                    }
+
+                    .arch-avatar-tier-svip {
+                        border-color: #56c8f5;
+                    }
+
+                    .arch-username {
+                        overflow: hidden;
+                        font-size: 14.4px;
+                        text-overflow: ellipsis;
+                    }
+
+                    .arch-account-widget .arch-login-btn {
+                        --arch-login-background: #dedede;
+                        --arch-login-hover: #d2d2d2;
+                        min-width: 0;
+                        min-height: 34px;
+                        gap: 6px;
+                        padding: 4px 12px;
+                        background-color: var(--arch-login-background);
+                        color: #000;
+                        font-size: 13px;
+                    }
+
+                    :root[data-theme="dark"] .arch-account-widget .arch-login-btn {
+                        --arch-login-background: #444;
+                        --arch-login-hover: #515151;
+                        color: #fff;
+                    }
+
+                    .arch-account-widget .arch-login-btn:hover {
+                        background-color: var(--arch-login-hover);
+                    }
+
+                    .arch-login-btn img {
+                        width: 16px;
+                        height: 16px;
+                        filter: brightness(0);
+                    }
+
+                    :root[data-theme="dark"] .arch-login-btn img {
+                        filter: brightness(0) invert(1);
+                    }
+
+                    .arch-account-widget:has(.arch-account-toggle[aria-expanded="true"]) .arch-account-notice {
+                        visibility: hidden;
+                    }
+
+                    .arch-account-menu {
+                        position: absolute;
+                        top: -11px;
+                        right: -10px;
+                        z-index: 1;
+                        box-sizing: border-box;
+                        width: min(280px, calc(100vw - 50px));
+                        padding: calc(var(--arch-account-control-height) + 16px) 16px 11px;
+                        border-radius: var(--arch-device-panel-radius, 22px);
+                        visibility: hidden;
+                        pointer-events: none;
+                        touch-action: none;
+                    }
+
+                    .arch-account-menu:is(.is-open, .is-animating) {
+                        visibility: visible;
+                    }
+
+                    .arch-account-menu.is-open::before,
+                    .arch-account-menu.is-open .arch-account-menu-content {
+                        pointer-events: auto;
+                    }
+
+                    .arch-account-menu::before {
+                        content: '';
+                        position: absolute;
+                        z-index: -1;
+                        inset: var(--arch-account-menu-inset, 0);
+                        border: 1px solid var(--ui-surface-border-color);
+                        border-radius: var(--arch-account-menu-frame-radius, inherit);
+                        background-color: var(--floating-surface-bg-color, var(--menu-bg-color));
+                        backdrop-filter: blur(50px);
+                        -webkit-backdrop-filter: blur(50px);
+                    }
+
+                    :root[data-transparency-enabled="false"] .arch-account-menu::before {
+                        background-color: var(--floating-surface-solid-color, var(--entry-item-bg-color));
+                        backdrop-filter: none;
+                        -webkit-backdrop-filter: none;
+                    }
+
+                    .arch-account-menu-content {
+                        display: grid;
+                        gap: 8px;
+                        transform-origin: top left;
+                    }
+
+                    .arch-account-profile {
+                        display: grid;
+                        padding: 14px;
+                        gap: 6px;
+                        border-radius: 18px;
+                        background: rgba(128, 128, 128, 0.2);
+                        font-size: 13px;
+                        font-weight: 700;
+                    }
+
+                    .arch-account-details {
+                        margin: 0;
+                        color: var(--text-color-default);
+                        color: color-mix(in srgb, var(--text-color-default) 78%, transparent);
+                    }
+
+                    .arch-account-details div,
+                    .arch-account-streak,
+                    .arch-account-status {
+                        display: flex;
+                        gap: 4px;
+                    }
+
+                    .arch-account-details dt {
+                        flex: none;
+                    }
+
+                    .arch-account-details dd {
+                        margin: 0;
+                        min-width: 0;
+                        overflow-wrap: anywhere;
+                    }
+
+                    .arch-account-streak,
+                    .arch-account-status {
+                        align-items: center;
+                        justify-content: space-between;
+                        flex-wrap: wrap;
+                    }
+
+                    .arch-account-streak {
+                        font-size: 14px;
+                    }
+
+                    .arch-account-streak-track {
+                        height: 8px;
+                        border-radius: 999px;
+                        background: rgba(128, 128, 128, 0.22);
+                        overflow: hidden;
+                    }
+
+                    .arch-account-streak-fill {
+                        height: 100%;
+                        border-radius: inherit;
+                    }
+
+                    .arch-tier-label {
+                        font-size: 11px;
+                        white-space: nowrap;
+                    }
+
+                    .arch-tier-label.tier-vip {
+                        color: #946a08;
+                    }
+
+                    .arch-tier-label.tier-svip {
+                        color: #14638c;
+                    }
+
+                    :root[data-theme="dark"] .arch-tier-label.tier-vip {
+                        color: #d29922;
+                    }
+
+                    :root[data-theme="dark"] .arch-tier-label.tier-svip {
+                        color: #56c8f5;
+                    }
+
+                    .arch-account-status {
+                        font-size: 12px;
+                    }
+
+                    .arch-account-actions {
+                        display: grid;
+                        grid-template-columns: repeat(2, minmax(0, 1fr));
+                        /* 按原来扣除两侧各 8px 后的宽度，取原间距的 60%。 */
+                        gap: clamp(4.8px, calc(4.8% - 0.768px), 10.8px);
+                    }
+
+                    @media (max-width: 300px) {
+                        .arch-account-actions {
+                            gap: 4.8px;
+                        }
+                    }
+
+                    .arch-account-actions button {
+                        --mx: 50%;
+                        --my: 50%;
+                        --arch-pill-backdrop: none;
+                        --rub-glow-color: rgba(255, 255, 255, 0.34);
+                        position: relative;
+                        isolation: isolate;
+                    }
+
+                    #arch-settings-btn {
+                        --arch-action-background: #dfdfdf;
+                        --arch-action-hover: #d2d2d2;
+                    }
+
+                    #arch-logout-btn {
+                        --arch-action-background: #ffcdd0;
+                        --arch-action-hover: #f5bec2;
+                        color: #a81c23;
+                    }
+
+                    :root[data-theme="dark"] #arch-settings-btn {
+                        --arch-action-background: #444;
+                        --arch-action-hover: #515151;
+                    }
+
+                    :root[data-theme="dark"] #arch-logout-btn {
+                        --arch-action-background: #5c3033;
+                        --arch-action-hover: #713c3f;
+                        color: #ff969c;
+                    }
+
+                    :is(#arch-settings-btn, #arch-logout-btn) {
+                        background-color: var(--arch-action-background) !important;
+                    }
+
+                    :is(#arch-settings-btn, #arch-logout-btn):hover {
+                        background-color: var(--arch-action-hover) !important;
+                    }
+
+                    :root[data-immersive-ultra] :is(.arch-account-actions, .theme-pill-btn) .lg-glass-canvas {
+                        opacity: .46 !important;
+                        mix-blend-mode: soft-light;
+                    }
+
+                    .arch-account-actions button:is(.rubbing, .arch-account-action-activating) {
+                        z-index: 1;
+                    }
+
+                    .arch-account-actions button.rubbable {
+                        transform: translate(clamp(-3px, var(--rub-tx, 0px), 3px), var(--rub-ty, 0px))
+                            scale(min(1.2, calc(var(--press-scale, 1) * var(--rub-sx, 1))),
+                                calc(var(--press-scale, 1) * var(--rub-sy, 1)));
+                    }
+
+                    .arch-account-actions button.rubbable.rubbing {
+                        --press-scale: 1.12;
+                    }
+
+                    .arch-account-actions button.rubbable.arch-account-action-activating {
+                        transition: background-color .15s;
+                    }
+
+                    .arch-account-actions .arch-account-action-activating > .rub-glow {
+                        opacity: 1;
+                        transition: opacity .08s ease-out;
+                    }
+
+                    @media (prefers-reduced-motion: reduce) {
+                        .arch-account-actions button.rubbable,
+                        .arch-account-actions button.rubbable.rubbing {
+                            transition: none;
+                        }
+                    }
+
+                    .arch-account-widget :is(.arch-pass-btn, .arch-logout-btn) {
+                        gap: 4px;
+                        min-height: 34px;
+                        padding: 4px 6px;
+                        font-size: 13px;
+                    }
+
+                    .arch-account-widget .arch-pass-btn {
+                        background: rgba(128, 128, 128, 0.2);
+                    }
+
+                    .arch-account-widget .arch-pass-btn:hover {
+                        background: rgba(128, 128, 128, 0.32);
+                    }
+
+                    .arch-account-actions img {
+                        width: 16px;
+                        height: 16px;
+                    }
+
+                    .arch-account-widget :is(.arch-account-notice, .arch-pass-btn, .arch-account-feedback) img {
+                        filter: brightness(0);
+                    }
+
+                    :root[data-theme="dark"] .arch-account-widget :is(.arch-account-notice, .arch-pass-btn, .arch-account-feedback) img {
+                        filter: brightness(0) invert(1);
+                    }
+
+                    .arch-account-menu .arch-account-feedback {
+                        justify-self: start;
+                        gap: 5px;
+                        padding: 6px 5px;
+                        font-size: 12px;
+                        opacity: 0.8;
+                    }
+
+                    .arch-account-menu .arch-account-feedback img {
+                        width: 18px;
+                        height: 18px;
+                    }
+
+                    @media (max-height: 320px) {
+                        .arch-account-menu {
+                            padding-bottom: 8px;
+                        }
+
+                        .arch-account-menu-content {
+                            gap: 6px;
+                        }
+
+                        .arch-account-profile {
+                            padding-block: 9px;
+                            gap: 4px;
+                        }
+
+                        .arch-account-menu .arch-account-feedback {
+                            padding-block: 4px;
+                        }
+                    }
+
+                    .arch-account-feedback svg {
+                        flex: none;
+                        width: 12px;
+                        height: 12px;
+                    }
+
+                    .arch-account-widget > .arch-account-feedback :is(span, svg) {
+                        display: none;
+                    }
+
+                    .arch-pass-modal {
+                        text-align: left
+                    }
+
+                    .arch-pass-modal label {
+                        display: block;
+                        font-size: 13px;
+                        color: var(--text-color-subtle,#888);
+                        margin: 12px 0 6px
+                    }
+
+                    .arch-pass-modal input {
+                        width: 100%;
+                        height: 38px;
+                        border-radius: 38px;
+                        border: 1px solid rgba(255,255,255,.4);
+                        padding: 0 16px;
+                        font-size: 14px;
+                        outline: none;
+                        box-sizing: border-box;
+                        background-color: rgba(255,255,255,.65);
+                        backdrop-filter: blur(20px) saturate(180%);
+                        -webkit-backdrop-filter: blur(20px) saturate(180%);
+                        box-shadow: 0 8px 32px 0 rgba(31,38,135,.15);
+                        color: #222;
+                        transition: all .3s cubic-bezier(.25,.8,.25,1)
+                    }
+
+                    .arch-pass-modal input:focus {
+                        border-color: rgba(100,150,255,.6);
+                        box-shadow: 0 0 30px rgba(100,150,255,.3),0 8px 32px 0 rgba(31,38,135,.15)
+                    }
+
+                    :root[data-theme="dark"] .arch-pass-modal input {
+                        background-color: rgba(30,30,30,.6);
+                        border: 1px solid rgba(255,255,255,.1);
+                        color: #e0e0e0;
+                        box-shadow: 0 8px 32px 0 rgba(0,0,0,.4)
+                    }
+
+                    .arch-pass-msg {
+                        font-size: 13px;
+                        color: #f85149;
+                        text-align: center;
+                        min-height: 18px;
+                        margin-top: 10px
+                    }
+
+                    .arch-btn-disabled {
+                        opacity: .38;
+                        filter: grayscale(.8);
+                        cursor: not-allowed !important;
+                        pointer-events: none
+                    }
+
+                    .cloud-seg {
+                        position: relative;
+                        display: flex;
+                        background: rgba(128,128,128,.18);
+                        border-radius: 999px;
+                        margin-bottom: 10px;
+                        padding: 2px;
+                        user-select: none;
+                        touch-action: pan-y;
+                        -webkit-tap-highlight-color: transparent
+                    }
+
+                    .cloud-seg-slider {
+                        position: absolute;
+                        top: 2px;
+                        bottom: 2px;
+                        left: 2px;
+                        width: calc(50% - 2px);
+                        background: var(--text-color-accent, #1f6feb);
+                        border-radius: 999px;
+                        transition: transform .38s cubic-bezier(.34,1.56,.64,1)
+                    }
+
+                    .cloud-seg.community .cloud-seg-slider {
+                        transform: translateX(100%)
+                    }
+
+                    .cloud-seg-opt {
+                        position: relative;
+                        z-index: 1;
+                        flex: 1;
+                        text-align: center;
+                        padding: 7px 0;
+                        font-size: 13px;
+                        font-weight: 600;
+                        color: var(--text-color-subtle,#888);
+                        cursor: pointer;
+                        transition: color .2s
+                    }
+
+                    .cloud-seg-opt.active {
+                        color: var(--segmented-on-color, var(--on-accent-color, #fff));
+                        transition: none;
+                    }
+
+                    .cloud-save-item {
+                        position: relative
+                    }
+
+                    .cloud-my-actions {
+                        position: absolute;
+                        top: 8px;
+                        right: 10px;
+                        display: flex;
+                        gap: 6px;
+                        z-index: 2
+                    }
+
+                    .cloud-ico-btn {
+                        display: inline-flex;
+                        align-items: center;
+                        justify-content: center;
+                        gap: 4px;
+                        padding: 5px 6px;
+                        border: none;
+                        border-radius: 999px;
+                        background: #fafafa;
+                        color: #58a6ff;
+                        font-size: 12px;
+                        font-weight: 600;
+                        line-height: 1;
+                        cursor: pointer;
+                        transition: background .15s
+                    }
+
+                    .cloud-ico-btn:hover {
+                        background: #fff
+                    }
+
+                    :root[data-theme="dark"] .cloud-ico-btn {
+                        background: #151515
+                    }
+
+                    :root[data-theme="dark"] .cloud-ico-btn:hover {
+                        background: #202020
+                    }
+
+                    .cloud-ico-btn img {
+                        display: block;
+                        width: 16px;
+                        height: 16px
+                    }
+
+                    .cloud-contest-cb {
+                        appearance: none;
+                        -webkit-appearance: none;
+                        width: 18px;
+                        height: 18px;
+                        margin: 0;
+                        border: 2px solid var(--text-color-subtle);
+                        border-radius: 50%;
+                        outline: none;
+                        cursor: pointer;
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        flex-shrink: 0
+                    }
+
+                    .cloud-contest-cb:checked {
+                        background-color: var(--text-color-accent);
+                        border-color: var(--text-color-accent)
+                    }
+
+                    .cloud-contest-cb:checked::after {
+                        content: '';
+                        width: 8px;
+                        height: 8px;
+                        background-color: #fff;
+                        border-radius: 50%
+                    }
+
+                    #fp-contest-filter-row {
+                        display: flex;
+                        justify-content: space-between;
+                        align-items: center;
+                        padding: 0 4px 8px;
+                        font-size: 13px;
+                        color: var(--text-color-default)
+                    }
+
+                    .fp-contest-pick-list {
+                        flex: 1;
+                        min-height: 0;
+                        overflow-y: auto;
+                        margin: 4px 0 6px;
+                        border: 1px solid var(--controls-border-color);
+                        border-radius: 16px;
+                        padding: 4px 6px
+                    }
+
+                    .fp-contest-pick-row {
+                        display: flex;
+                        align-items: center;
+                        gap: 8px;
+                        padding: 7px 8px;
+                        border-bottom: 1px solid var(--entry-item-separator-color);
+                        cursor: pointer
+                    }
+
+                    .fp-contest-pick-row:last-child {
+                        border-bottom: none
+                    }
+
+                    .fp-contest-pick-name {
+                        font-size: 14px;
+                        font-weight: 600;
+                        color: var(--text-color-default);
+                        flex-shrink: 0
+                    }
+
+                    .fp-contest-pick-desc {
+                        font-size: 12px;
+                        color: var(--text-color-subtle,#888);
+                        overflow: hidden;
+                        text-overflow: ellipsis;
+                        white-space: nowrap;
+                        min-width: 0
+                    }
+
+                    .icon-when-dark {
+                        display: none !important
+                    }
+
+                    :root[data-theme="dark"] .icon-when-light {
+                        display: none !important
+                    }
+
+                    :root[data-theme="dark"] .icon-when-dark {
+                        display: block !important
+                    }
+
+                    #fp-seg-row {
+                        display: flex;
+                        align-items: center;
+                        gap: 8px;
+                        margin-bottom: 10px
+                    }
+
+                    #fp-seg-row .cloud-seg {
+                        flex: 1;
+                        min-width: 0;
+                        margin-bottom: 0;
+                        height: 34px;
+                        max-width: 100%;
+                        isolation: isolate;
+                        transition: max-width .34s cubic-bezier(.4,0,.2,1),opacity .22s ease,padding .34s cubic-bezier(.4,0,.2,1)
+                    }
+
+                    #fp-seg-row .cloud-seg-opt {
+                        padding: 0;
+                        display: flex;
+                        align-items: center;
+                        justify-content: center
+                    }
+
+                    #fp-seg-row.search-open .cloud-seg {
+                        max-width: 0;
+                        opacity: 0;
+                        padding: 0;
+                        overflow: hidden;
+                        pointer-events: none
+                    }
+
+                    #fp-search-toggle {
+                        position: relative;
+                        flex: none;
+                        width: 34px;
+                        height: 34px;
+                        border: none;
+                        border-radius: 50%;
+                        background: rgba(128,128,128,.18);
+                        cursor: pointer;
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        padding: 0;
+                        transition: background .15s
+                    }
+
+                    #fp-search-toggle:hover {
+                        background: rgba(128,128,128,.32)
+                    }
+
+                    #fp-search-toggle img {
+                        width: 16px;
+                        height: 16px;
+                        display: block
+                    }
+
+                    #fp-search-box {
+                        flex: 1;
+                        min-width: 0;
+                        position: relative;
+                        display: flex;
+                        align-items: center;
+                        max-width: 0;
+                        opacity: 0;
+                        overflow: hidden;
+                        pointer-events: none;
+                        transition: max-width .34s cubic-bezier(.4,0,.2,1),opacity .22s ease
+                    }
+
+                    #fp-seg-row.search-open #fp-search-box {
+                        max-width: 100%;
+                        opacity: 1;
+                        pointer-events: auto
+                    }
+
+                    #fp-seg-row.search-open #fp-search-toggle {
+                        display: none
+                    }
+
+                    #fp-search-box .cloud-search-input {
+                        margin: 0;
+                        height: 34px;
+                        padding-left: 36px;
+                        padding-right: 40px;
+                        background: rgba(128,128,128,.18);
+                        border: none;
+                        box-shadow: none;
+                        backdrop-filter: none;
+                        -webkit-backdrop-filter: none
+                    }
+
+                    #fp-search-box .cloud-search-input:focus {
+                        border: none;
+                        box-shadow: none
+                    }
+
+                    :root[data-theme="dark"] #fp-search-box .cloud-search-input {
+                        background: rgba(128,128,128,.18);
+                        border: none;
+                        box-shadow: none
+                    }
+
+                    .fp-search-ico {
+                        position: absolute;
+                        left: 11px;
+                        width: 16px;
+                        height: 16px;
+                        pointer-events: none
+                    }
+
+                    #fp-search-close {
+                        position: absolute;
+                        right: 5px;
+                        width: 26px;
+                        height: 26px;
+                        border: none;
+                        border-radius: 50%;
+                        background: transparent;
+                        color: #888;
+                        font-size: 16px;
+                        line-height: 1;
+                        cursor: pointer;
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        padding: 0
+                    }
+
+                    #fp-search-close:hover {
+                        background: rgba(128,128,128,.3)
+                    }
+
+                    body.bigscreen-view .main-actions-group .pill-btn {
+                        height: 40px;
+                        border-radius: 20px
+                    }
+
+                    #ai-chat-history-btn,#ai-chat-clear-btn {
+                        width: 30px;
+                        height: 30px;
+                        padding: 0;
+                        border: none;
+                        border-radius: 50%;
+                        background: rgba(128,128,128,.3)
+                    }
+
+                    #ai-chat-history-btn:hover,#ai-chat-clear-btn:hover {
+                        background: rgba(128,128,128,.45)
+                    }
+
+                    #ai-chat-history-btn img,#ai-chat-clear-btn img {
+                        width: 16px;
+                        height: 16px;
+                        display: block
+                    }
+
+                    :root[data-theme="dark"] #ai-chat-history-btn,:root[data-theme="dark"] #ai-chat-clear-btn {
+                        border: none;
+                        background: rgba(128,128,128,.3)
+                    }
+
+                    :root[data-theme="dark"] #ai-chat-history-btn img,:root[data-theme="dark"] #ai-chat-clear-btn img,:root[data-theme="dark"] #ai-chat-attach-btn img {
+                        filter: invert(1)
+                    }
+
+                    #file-cloud-seg .seg-ico {
+                        display: none;
+                        width: 14px;
+                        height: 14px;
+                        margin-right: 5px
+                    }
+
+                    body:not(.portrait-mode) #file-cloud-seg:not(.narrow) .cloud-seg-opt .seg-ico-l {
+                        display: block
+                    }
+
+                    :root[data-theme="dark"] body:not(.portrait-mode) #file-cloud-seg:not(.narrow) .cloud-seg-opt .seg-ico-l {
+                        display: none
+                    }
+
+                    :root[data-theme="dark"] body:not(.portrait-mode) #file-cloud-seg:not(.narrow) .cloud-seg-opt .seg-ico-d {
+                        display: block
+                    }
+
+                    body:not(.portrait-mode) #file-cloud-seg .cloud-seg-opt.active .seg-ico-l, body:not(.portrait-mode) #file-cloud-seg .cloud-seg-opt.active .seg-ico-d {
+                        display: none !important
+                    }
+
+                    body:not(.portrait-mode) #file-cloud-seg:not(.narrow) .cloud-seg-opt.active .seg-ico-w {
+                        display: block !important
+                    }
+
+                    .cloud-my-btn {
+                        padding: 3px 14px;
+                        border-radius: 999px;
+                        border: 1px solid #1f6feb;
+                        background: transparent;
+                        color: #58a6ff;
+                        font-size: 12px;
+                        cursor: pointer
+                    }
+
+                    .cloud-my-btn:hover {
+                        background: #1f6feb22
+                    }
+
+                    .cloud-my-btn.cloud-my-del {
+                        border-color: #f85149;
+                        color: #f85149
+                    }
+
+                    .cloud-my-btn.cloud-my-del:hover {
+                        background: #f8514922
+                    }
+
+                    .cloud-my-btn.cloud-my-vis {
+                        border-color: #d29922;
+                        color: #d29922
+                    }
+
+                    .cloud-my-btn.cloud-my-vis:hover {
+                        background: #d2992222
+                    }
+
+                    .arch-warning-line {
+                        font-weight: bold;
+                        font-size: 14px;
+                        color: #ff4d4f;
+                        line-height: 1.6;
+                        margin: 6px 0
+                    }
+
+                    .about-cta {
+                        display: flex;
+                        align-items: center;
+                        gap: 10px;
+                        flex-wrap: wrap;
+                        margin: 6px 0 8px
+                    }
+
+                    .about-cta-text {
+                        font-weight: bold;
+                        font-size: 14px;
+                        color: #a371f7;
+                        line-height: 1.6
+                    }
+
+                    .about-login-btn {
+                        display: inline-block;
+                        padding: 7px 18px;
+                        border-radius: 999px;
+                        background: #7b2ff7;
+                        color: #fff !important;
+                        font-size: 13px;
+                        font-weight: 700;
+                        text-decoration: none;
+                        cursor: pointer;
+                        border: none;
+                        font-family: inherit;
+                        line-height: 1.4
+                    }
+
+                    .about-login-btn:hover {
+                        filter: brightness(1.1)
+                    }
+
+                    .au-badge {
+                        width: 30px;
+                        height: 30px;
+                        flex-shrink: 0;
+                        filter: none !important;
+                        cursor: pointer;
+                        border-radius: 50%
+                    }
+
+                    .au-badge:focus-visible {
+                        outline: 2px solid var(--text-color-accent);
+                        outline-offset: 3px
+                    }
+
+                    #ai-service-notice .ai-login-link {
+                        display: inline-block;
+                        margin-left: 10px;
+                        padding: 3px 14px;
+                        border-radius: 6px;
+                        background: #1f6feb;
+                        color: #fff !important;
+                        font-size: 12px;
+                        font-weight: 700;
+                        text-decoration: none
+                    }
+
+                    .notice-item {
+                        position: relative;
+                        padding: 10px 12px;
+                        margin: 4px 0;
+                        border-radius: 15px;
+                        cursor: default;
+                        transition: background-color .2s
+                    }
+
+                    .notice-item:hover {
+                        background-color: rgba(128,128,128,.1)
+                    }
+
+                    .notice-item-title {
+                        font-weight: bold;
+                        font-size: 14px;
+                        color: var(--text-color-default,#c9d1d9);
+                        margin-bottom: 4px
+                    }
+
+                    .notice-item-body {
+                        font-size: 13px;
+                        line-height: 1.6;
+                        color: var(--text-color-default,#c9d1d9);
+                        white-space: pre-wrap;
+                        word-break: break-word
+                    }
+
+                    .notice-item-time {
+                        font-size: 12px;
+                        color: var(--text-color-subtle,#888);
+                        margin-top: 6px
+                    }
+
+                    .notice-item-actions {
+                        position: absolute;
+                        top: 8px;
+                        right: 10px;
+                        margin-top: 0;
+                        display: flex;
+                        gap: 6px;
+                        z-index: 2
+                    }
+
+                    #file-cloud-seg .cloud-seg-slider {
+                        width: calc((100% - 4px) / 3);
+                    }
+
+                    :is(#file-cloud-seg, #notice-seg) .cloud-seg-slider {
+                        background-color: var(--cloud-seg-fill, #fff);
+                        translate: 0;
+                        scale: 1;
+                        transition: translate var(--cloud-seg-slide-duration, .38s) cubic-bezier(.34,1.56,.64,1),
+                            scale var(--cloud-seg-scale-timing, var(--arch-release-timing));
+                        transition-property: translate, scale !important;
+                        pointer-events: none;
+                    }
+
+                    :root[data-theme="dark"] :is(#file-cloud-seg, #notice-seg) {
+                        --cloud-seg-fill: #000;
+                        --cloud-seg-ink: #fff;
+                        --cloud-seg-icon-filter: brightness(0) invert(1);
+                    }
+
+                    :is(#file-cloud-seg, #notice-seg) .cloud-seg-opt.active {
+                        color: var(--cloud-seg-ink, #000);
+                    }
+
+                    #file-cloud-seg .cloud-seg-opt.active img {
+                        filter: var(--cloud-seg-icon-filter, brightness(0));
+                    }
+
+                    :is(#file-cloud-seg, #notice-seg).pressing .cloud-seg-slider {
+                        --cloud-seg-scale-timing: var(--arch-press-timing);
+                        scale: 1.15;
+                    }
+
+                    :is(#file-cloud-seg, #notice-seg).dragging {
+                        --cloud-seg-slide-duration: 0s;
+                    }
+
+                    @media (prefers-reduced-motion: reduce) {
+                        :is(#file-cloud-seg, #notice-seg) .cloud-seg-slider {
+                            transition-duration: 0s;
+                        }
+                    }
+
+                    #file-cloud-seg .fp-label-short {
+                        display: none
+                    }
+
+                    #file-cloud-seg.narrow .fp-label-full {
+                        display: none
+                    }
+
+                    #file-cloud-seg.narrow .fp-label-short {
+                        display: inline
+                    }
+
+                    #file-cloud-seg .cloud-seg-opt.fp-disabled {
+                        color: rgba(128,128,128,.4);
+                        cursor: not-allowed
+                    }
+
+                    #file-panel {
+                        overflow: hidden;
+                        padding-bottom: 40px
+                    }
+
+                    #file-panel .menu-file-page-buttons {
+                        flex: 1 1 0;
+                        min-height: 0;
+                        align-items: stretch;
+                        padding-top: 10px
+                    }
+
+                    #file-panel .file-saves-col {
+                        min-height: 0
+                    }
+
+                    :root:not(.arch-bdfz-offline) body.portrait-mode #sidebar.fullscreen #file-panel {
+                        padding-top: 68px;
+                    }
+
+                    body[data-ui-mode="file"]:not(.portrait-mode):not(.bigscreen-view) #file-panel {
+                        -webkit-mask-image: linear-gradient(black 0,black calc(100% - 100px),transparent);
+                        mask-image: linear-gradient(black 0,black calc(100% - 100px),transparent)
+                    }
+
+                    #fp-seg-row {
+                        flex-shrink: 0
+                    }
+
+                    #file-panel .file-saves-list-wrap {
+                        flex: 1 1 auto;
+                        min-height: 0;
+                        display: flex;
+                        flex-direction: column
+                    }
+
+                    #file-page-example {
+                        position: relative;
+                        display: block;
+                        flex: 1 1 auto;
+                        min-height: 0;
+                        overflow: hidden
+                    }
+
+                    #fp-example-list {
+                        height: 100%;
+                        min-height: 0;
+                        overflow-y: auto;
+                        overflow-x: hidden;
+                        -webkit-overflow-scrolling: touch
+                    }
+
+                    #fp-example-list .cloud-save-item {
+                        overflow-wrap: anywhere
+                    }
+
+                    .example-save-title {
+                        display: flex;
+                        align-items: center;
+                        gap: 7px;
+                        font-weight: bold
+                    }
+
+                    .example-save-title>span:first-child {
+                        min-width: 0;
+                        overflow-wrap: anywhere
+                    }
+
+                    .example-card-badge {
+                        display: inline-flex;
+                        align-items: center;
+                        justify-content: center;
+                        width: 18px;
+                        height: 18px;
+                        flex: 0 0 18px;
+                        border-radius: 50%;
+                        background: #f85149;
+                        color: #fff;
+                        font-size: 11px;
+                        font-weight: 700;
+                        line-height: 1
+                    }
+
+                    .example-save-remark {
+                        margin-top: 4px;
+                        font-size: 12px;
+                        line-height: 1.5;
+                        color: var(--text-color-subtle,#888);
+                        white-space: pre-wrap;
+                        word-break: break-word
+                    }
+
+                    #file-page-cloud {
+                        display: none;
+                        flex: 1 1 auto;
+                        flex-direction: column;
+                        min-height: 0
+                    }
+
+                    #file-page-cloud .cloud-list-scroll {
+                        flex: 1 1 auto;
+                        min-height: 0;
+                        max-height: none;
+                        margin-bottom: 0
+                    }
+
+                    #fp-example-list, #file-page-cloud .cloud-list-scroll {
+                        scrollbar-width: none;
+                        -ms-overflow-style: none
+                    }
+
+                    #fp-example-list::-webkit-scrollbar, #file-page-cloud .cloud-list-scroll::-webkit-scrollbar {
+                        display: none
+                    }
+
+                    #file-page-cloud {
+                        position: relative
+                    }
+
+                    #fp-example-scrollbar, #fp-cloud-scrollbar {
+                        position: absolute;
+                        right: 2px;
+                        width: 16px;
+                        z-index: 6;
+                        pointer-events: auto;
+                        cursor: pointer;
+                        opacity: 0;
+                        visibility: hidden;
+                        transition: opacity .15s ease,visibility .15s ease;
+                        touch-action: none
+                    }
+
+                    #fp-example-scrollbar.visible, #fp-cloud-scrollbar.visible {
+                        opacity: 1;
+                        visibility: visible
+                    }
+
+                    #fp-example-scrollbar-thumb, #fp-cloud-scrollbar-thumb {
+                        position: absolute;
+                        right: 4px;
+                        width: 10px;
+                        border-radius: 5px;
+                        background-color: hsla(0,0%,50%,.7);
+                        cursor: grab;
+                        will-change: top,height
+                    }
+
+                    #fp-example-scrollbar-thumb:active, #fp-cloud-scrollbar-thumb:active {
+                        cursor: grabbing
+                    }
+
+                    body.portrait-mode .file-saves-col {
+                        width: 100%
+                    }
+
+                    body.portrait-mode .main-actions-group {
+                        display: grid;
+                        grid-template-columns: 1fr 1fr;
+                        gap: 12px;
+                        width: 100%
+                    }
+
+                    body.portrait-mode .main-actions-group .pill-btn {
+                        width: 100%
+                    }
+
+                    .main-actions-group .btn-label-short {
+                        display: none
+                    }
+
+                    body.portrait-mode .main-actions-group .btn-label-full {
+                        display: none
+                    }
+
+                    body.portrait-mode .main-actions-group .btn-label-short {
+                        display: inline
+                    }
+                

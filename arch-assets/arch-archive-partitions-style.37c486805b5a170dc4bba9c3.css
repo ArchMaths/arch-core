@@ -1,0 +1,71 @@
+/* Arch Dev Tools 源码注释 · Arch 2.0.10 本地模块，资源路径 /assets/1efa58bbbb7c3af2/arch-archive-partitions-style.2dd5f3ed906f27821b064333.css。 · SHA-256 2dd5f3ed906f27821b06433378d33509aee6e11ce88dc81ac05e7e0d4ad72629 */
+
+.file-saves-col { min-width: 0; }
+.fp-partition-strip { display: flex; align-items: center; min-width: 0; width: 100%; margin: 2px 0 8px; flex: 0 0 auto; }
+#fp-partition-buttons { display: flex; align-items: center; gap: 9px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; min-width: 0; padding: 5px 0; flex: 1; -webkit-overflow-scrolling: touch; }
+#fp-partition-buttons::-webkit-scrollbar { display: none; }
+.fp-partition-btn {
+    appearance: none; flex: 0 0 auto; border: 2px solid transparent; border-radius: 999px;
+    padding: 7px 14px; font: inherit; font-size: 12px; font-weight: 600; line-height: 1.35;
+    white-space: nowrap; cursor: pointer; background: var(--partition-color, #515867) !important;
+    background-image: none !important; color: #fff !important; -webkit-text-fill-color: #fff !important;
+    opacity: 1 !important; filter: none !important; backdrop-filter: none !important; text-shadow: none !important;
+}
+.fp-partition-btn::before, .fp-partition-btn::after { display: none !important; }
+.fp-partition-btn[aria-pressed="true"] { border-color: var(--arch-partition-selected-border, #000); box-shadow: inset 0 0 0 1px var(--partition-color, #515867); }
+:root[data-theme="dark"] .fp-partition-btn[aria-pressed="true"] { border-color: #fff; }
+.fp-partition-btn:focus-visible { outline: 2px solid var(--text-color-default, #334155); outline-offset: 2px; }
+.fp-partition-label { color: var(--text-color-subtle, #888); font-size: 12px; margin-top: 4px; }
+#file-panel .cloud-save-item { padding: 8px 12px; overflow-wrap: anywhere; }
+#file-panel .example-save-title, #file-panel .cloud-save-title { min-height: 22px; line-height: 22px; font-weight: bold; }
+#file-panel .cloud-save-title, #file-panel .example-save-title>span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#file-panel .example-save-remark, #file-panel .cloud-save-remark { min-height: 18px; line-height: 18px; margin: 2px 0 0; font-size: 12px; }
+#file-panel .cloud-save-remark:empty { display: none; min-height: 0; margin: 0; }
+#file-panel .fp-partition-label { min-height: 18px; line-height: 18px; margin: 0; }
+#file-panel .cloud-save-meta { font-size: 12px; line-height: 18px; min-height: 18px; color: var(--text-color-subtle,#888); }
+#file-panel .cloud-save-remark, #file-panel .cloud-save-meta, #file-panel .fp-partition-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:is(#fp-cloud-list, #fp-example-list) .cloud-my-actions { position: absolute; top: 8px; right: 12px; display: flex; align-items: center; flex-wrap: nowrap; justify-content: flex-end; gap: 6px; margin: 0; z-index: 2; }
+:is(#fp-cloud-list, #fp-example-list) .cloud-ico-btn { box-sizing: border-box; height: 22px; min-width: 24px; padding: 3px 5px; font-size: 12px; line-height: 16px; }
+:is(#fp-cloud-list, #fp-example-list) .cloud-ico-btn img { width: 16px; height: 16px; }
+#fp-example-list .cloud-my-actions { position: static; margin-left: auto; flex: none; }
+#fp-cloud-list .fp-partition-manage { color: #22884D; }
+:root[data-theme="dark"] #fp-cloud-list .fp-partition-manage { color: #4BD582; }
+.fp-partition-action-icon { display: block; width: 16px; height: 16px; background: currentColor; -webkit-mask: var(--partition-action-icon) center/contain no-repeat; mask: var(--partition-action-icon) center/contain no-repeat; }
+.arch-partition-editor .checkbox-modal { width: 400px; max-width: 92vw; max-height: 90dvh; overflow-y: auto; text-align: left; }
+.arch-partition-editor h3 { margin: 0 0 10px; text-align: left; }
+.arch-partition-archive-name { font-weight: 600; overflow-wrap: anywhere; }
+.arch-partition-hint { font-size: 12px; line-height: 1.6; color: var(--text-color-subtle, #888); }
+.arch-partition-controls { display: grid; gap: 12px; margin: 12px 0; }
+.arch-partition-field { display: grid; gap: 6px; text-align: left; font-size: 13px; }
+.arch-partition-field select, .arch-partition-field textarea, .arch-partition-field input { width: 100%; min-width: 0; box-sizing: border-box; border: 1px solid var(--border-color, #8d99ab); border-radius: 10px; padding: 9px 10px; font: inherit; color: var(--text-color,var(--text-color-default, #222)); background: var(--input-bg, #fff); }
+.arch-partition-field textarea { resize: vertical; }
+:root[data-theme="dark"] .arch-partition-field select, :root[data-theme="dark"] .arch-partition-field textarea, :root[data-theme="dark"] .arch-partition-field input { color-scheme: dark; color: var(--text-color,var(--text-color-default, #eee)); background: var(--input-bg, #252a33); border-color: #48515f; }
+:root[data-theme="dark"] .arch-partition-field :is(input,textarea,select):focus-visible { border-color: var(--text-color-accent,#36a2ff); outline: 1px solid var(--text-color-accent,#36a2ff); outline-offset: 1px; }
+.arch-partition-choice-field { margin: 0; padding: 0; min-width: 0; border: 0; }
+.arch-partition-choice-field legend { padding: 0; margin-bottom: 8px; font-size: 13px; font-weight: 600; }
+.arch-partition-choices { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 2px 0; }
+.arch-partition-choices .fp-partition-btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.cloud-upload-modal:has(.arch-partition-choices) { max-height: 90dvh; overflow-y: auto; }
+.arch-cloud-remark-count { text-align: right; font-size: 11px; color: var(--text-color-subtle, #888); }
+.arch-cloud-remark-count.over-limit { color: #db4545; }
+.cloud-save-remark { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-color-subtle, #888); font-size: 13px; line-height: 1.5; }
+.cloud-save-remark:not(:empty) { margin: 5px 0; }
+.arch-partition-public-consent { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 1.5; }
+.arch-partition-public-consent[hidden] { display: none; }
+.arch-partition-error { min-height: 1.5em; font-size: 12px; color: #db4545; }
+
+/* Compact visible cloud archive rows; an empty category summary has no row. */
+#fp-cloud-list .fp-partition-label:empty { display: none; min-height: 0; margin: 0; }
+#fp-cloud-list .cloud-save-remark:not(:empty),
+#fp-cloud-list .fp-partition-label:not(:empty),
+#fp-cloud-list .cloud-save-meta { margin: 2px 0 0; }
+
+#fp-partition-buttons .fp-partition-divider {
+    display: block; flex: 0 0 1px;
+    width: 1px; height: 20px; margin: 0 3px;
+    align-self: center;
+    background: var(--text-color-default, #333);
+    opacity: .3;
+}
+
+#file-panel .fp-partition-label:empty { display: none; min-height: 0; margin: 0; }

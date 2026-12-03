@@ -1,0 +1,187 @@
+#arch-tour {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483000;
+    pointer-events: none;
+}
+
+#arch-tour[hidden],
+#arch-tour-ai[hidden] {
+    display: none;
+}
+
+#arch-tour-spotlight {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+#arch-tour-gesture {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+#arch-tour-gesture span {
+    position: absolute;
+    top: 0;
+    left: 0;
+    box-sizing: border-box;
+    width: 28px;
+    height: 28px;
+    margin: -14px;
+    border: 2px solid #087df5;
+    border-radius: 50%;
+    background: rgb(66 161 255 / 36%);
+    box-shadow: 0 0 0 2px rgb(241 249 255 / 85%);
+}
+
+.arch-tour-active #top-right-menu-dropdown.trm-expanded .trm-item {
+    pointer-events: auto;
+}
+
+.arch-tour-active #settings-nav-control [data-value="performance"] {
+    pointer-events: auto;
+}
+
+.arch-tour-active :is(#ai-chat-btn, #top-right-menu-dropdown .trm-folded .trm-ai-icon) {
+    display: flex !important;
+}
+
+.arch-tour-active #top-right-menu-toggle.ai-entry-hidden {
+    height: 100px;
+}
+
+.arch-tour-active #top-right-menu-toggle.ai-entry-hidden.has-script-control {
+    height: 150px;
+}
+
+#arch-tour-card {
+    position: absolute;
+    top: 0;
+    left: 0;
+    box-sizing: border-box;
+    max-width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px);
+    overflow: auto;
+    pointer-events: auto;
+    animation: none;
+    will-change: auto;
+}
+
+#arch-tour-card:focus {
+    outline: none;
+}
+
+#arch-tour-progress {
+    color: var(--text-color-subtle);
+    font-size: 13px;
+    padding-right: 24px;
+}
+
+#arch-tour-title {
+    margin: 0 0 8px;
+}
+
+#arch-tour-text {
+    margin: 0;
+    text-align: left;
+    white-space: pre-line;
+}
+
+#arch-guide-tour-btn,
+#arch-tour-ai-send {
+    border: 1px solid #8f9fb4;
+    padding: 5px 12px;
+    border-radius: 8px;
+    color: inherit;
+    background: transparent;
+    font: inherit;
+    cursor: pointer;
+}
+
+#arch-tour-card button:focus-visible,
+#arch-guide-tour-btn:focus-visible,
+#arch-tour-ai-send:focus-visible {
+    outline: 2px solid var(--text-color-accent);
+    outline-offset: 2px;
+}
+
+#arch-tour-ai-send {
+    color: #fff;
+    border-color: transparent;
+    background: #0054bb;
+}
+
+#arch-tour-card button:disabled {
+    opacity: .45;
+    cursor: default;
+}
+
+.about-main-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+#arch-guide-header {
+    justify-content: flex-start;
+    gap: 10px;
+}
+
+#arch-guide-close-btn {
+    flex: none;
+}
+
+#arch-guide-tour-btn {
+    --tour-button-height: 32px;
+    box-sizing: border-box;
+    height: var(--tour-button-height);
+    margin-left: auto;
+    padding: 0 12px;
+    border-radius: calc(var(--tour-button-height) / 2);
+    flex: none;
+    white-space: nowrap;
+    font-size: 13px;
+}
+
+#ai-chat-panel.arch-tour-practice-chat > :not(#arch-tour-ai, #ai-chat-header),
+#ai-chat-panel.arch-tour-practice-chat #ai-chat-header > :is(#ai-chat-history-btn, #ai-chat-clear-btn) {
+    display: none !important;
+}
+
+:root #ai-chat-panel.arch-tour-practice-chat > #arch-tour-ai:not(#ai-chat-net-err) {
+    flex: 1;
+    min-height: 0;
+    display: flex !important;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+}
+
+.arch-tour-chat-messages {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+#arch-tour-ai form {
+    display: flex;
+    gap: 8px;
+}
+
+#arch-tour-ai-input {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 10px;
+    border: 1px solid #8394aa;
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: max(16px, 1em);
+}
