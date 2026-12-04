@@ -2482,7 +2482,7 @@ return anstemp;
                         this.redoStack = [];
                         this.maxStackSize = 10;
                         this.filename = "Arch Graph 1";
-                        this.appVersion = 20010;
+                        this.appVersion = 20013;
                         this.entryAutoNumberCounters = {
                             func: 0,
                             eq: 0,
@@ -2623,9 +2623,12 @@ return anstemp;
                         this.explicitPrecisionStep = 2;
                         this.implicitPrecisionStep = 5;
 
-                        this.highPerformancePlottingToggle = document.getElementById('high-performance-plotting-toggle');
-                        this.highPerformancePlottingEnabled = false;
-                        this.lineWidth = this.highPerformancePlottingEnabled ? 1 : 2;
+                        // Keep the legacy fields in archives and worker snapshots with their fixed values.
+                        Object.defineProperties(this, {
+                            highPerformancePlottingEnabled: {value:false, enumerable:true},
+                            lowPrecisionBufferEnabled: {value:false, enumerable:true}
+                        });
+                        this.lineWidth = 2;
 
                         this.smoothPanningEnabled = false;
                         this.smoothPanningToggle = document.getElementById('smooth-panning-toggle');
@@ -2679,13 +2682,11 @@ return anstemp;
                         this.isZooming = false;
                         this.performanceModeEnabled = true;
                         this.overlayDrawingEnabled = true;
-                        this.lowPrecisionBufferEnabled = false;
                         this.isUsingLowPrecisionBuffer = false;
                         this.originalExplicitPrecision = 2;
                         this.originalImplicitPrecision = 5;
                         this.zoomEndTimeout = null;
                         this.overlayDrawingToggle = document.getElementById('overlay-drawing-toggle');
-                        this.lowPrecisionBufferToggle = document.getElementById('low-precision-buffer-toggle');
                         this.integralPrecisionValueSpan = document.getElementById('integral-precision-value');
                         this.solveIntegralIterations = 400;
                         this.integralNumSteps = 50;
@@ -4650,6 +4651,8 @@ return anstemp;
                      * 初始化 WebGL，解析和重算点列，并创建着色器与绘图程序。
                      */
                     initWebGL() {
+                        this._gridBufferKey = null;
+                        this._orderedPenIsClear = false;
                         this.gl = this.canvas.getContext('webgl', {
                             antialias: true,
                             stencil: true,
@@ -5966,11 +5969,9 @@ return anstemp;
                         this.updateInertiaLabels();
                         this.applyThemeColors();
 
-                        this.highPerformancePlottingToggle.checked = this.highPerformancePlottingEnabled;
                         this.smoothPanningToggle.checked = this.smoothPanningEnabled;
                         if (this.overlayDrawingToggle)
                             this.overlayDrawingToggle.checked = this.overlayDrawingEnabled;
-                        this.lowPrecisionBufferToggle.checked = this.lowPrecisionBufferEnabled;
                         this.autoBreakpointDetectionToggle.checked = this.autoBreakpointDetectionEnabled;
                         this.adaptivePlottingToggle.checked = this.adaptivePlottingEnabled;
 
@@ -6059,6 +6060,7 @@ return anstemp;
                     }
 
                     clearPlotData() {
+                        this._orderedZoomSnapshot = null;
                         this._implicitRenderVersion = (this._implicitRenderVersion || 0) + 1;
                         this._implicitCellCache = new Map();
                         this.blocks01.clear();
@@ -6438,6 +6440,7 @@ return anstemp;
                         this._plotViewportDpr = dpr;
 
                         if (this.canvas.width !== pixelWidth || this.canvas.height !== pixelHeight || viewportChanged) {
+                            this._gridBufferKey = null;
                             this.canvas.width = pixelWidth;
                             this.canvas.height = pixelHeight;
                             this.canvas.style.width = `${cssWidth}px`;
@@ -6674,7 +6677,7 @@ return anstemp;
                             type: 'default',
                             onInput: e => {
                                 this.explicitPrecisionStep = e.target.options.value;
-                                if (this._asyncDrawing?.active || !this.isZooming || !this.performanceModeEnabled)
+                                if (this._asyncDrawing?.active || !this.isZooming || !this.performanceModeEnabled || (this.orderedDrawingEnabled && !this.is3DMode))
                                     this.originalExplicitPrecision = this.explicitPrecisionStep;
                                 this.updatePrecisionLabels();
                                 this.clearPlotData();
@@ -6693,7 +6696,7 @@ return anstemp;
                             type: 'default',
                             onInput: e => {
                                 this.implicitPrecisionStep = 20 / e.target.options.value;
-                                if (this._asyncDrawing?.active || !this.isZooming || !this.performanceModeEnabled)
+                                if (this._asyncDrawing?.active || !this.isZooming || !this.performanceModeEnabled || (this.orderedDrawingEnabled && !this.is3DMode))
                                     this.originalImplicitPrecision = this.implicitPrecisionStep;
                                 this.updatePrecisionLabels();
                                 this.clearPlotData();
@@ -6928,34 +6931,14 @@ return anstemp;
                             this.performanceModeToggle.checked = this.performanceModeEnabled;
                             this.performanceModeToggle.addEventListener('change', e => {
                                 this.performanceModeEnabled = e.target.checked;
-                                if (this.performanceModeEnabled) {
-                                    this.smoothPanningEnabled = true;
-                                    this.smoothPanningToggle.checked = true;
-                                }
                                 if (!this.performanceModeEnabled && this.isZooming) {
-                                    this.restoreOriginalPrecisions();
-                                    this.isZooming = false;
-                                    this.clearPlotData();
-                                    this.recalculateAll();
+                                    clearTimeout(this.zoomEndTimeout);
+                                    this.stopSmoothZooming();
+                                    this.handleZoomEnd();
                                 }
                             }
                             );
                         }
-                        this.lowPrecisionBufferToggle.addEventListener('change', e => {
-                            this.lowPrecisionBufferEnabled = e.target.checked;
-                        }
-                        );
-                        this.highPerformancePlottingToggle.addEventListener('change', e => {
-                            this.highPerformancePlottingEnabled = e.target.checked;
-                            if (this.highPerformancePlottingEnabled) {
-                                this.smoothPanningEnabled = true;
-                                this.smoothPanningToggle.checked = true;
-                            }
-                            this.lineWidth = this.highPerformancePlottingEnabled ? 1 : 2;
-                            this.clearPlotData();
-                            this.requestDraw();
-                        }
-                        );
                         this.tminValueSpan.addEventListener('click', () => this.promptEditParametricRange('tmin'));
                         this.tmaxValueSpan.addEventListener('click', () => this.promptEditParametricRange('tmax'));
                         document.getElementById('show-axes-toggle').addEventListener('change', e => {
@@ -7380,6 +7363,8 @@ return anstemp;
                             this.originalImplicitPrecision = this.implicitPrecisionStep;
                         }
                         this.isZooming = true;
+                        // Ordered previews are sampled at the configured precision.
+                        if (!this.is3DMode && this.orderedDrawingEnabled) return;
 
                         this.explicitPrecisionStep = 0.5;
                         this.implicitPrecisionStep = (this.originalImplicitPrecision < 4) ? 7 : 10;
@@ -7402,6 +7387,7 @@ return anstemp;
                             this.isTransformingCache = false;
                             this.annotationLayerDirty = true;
                             this.isUsingPanOptimization = false;
+                            this._gridBufferKey = null;
                             if (this.gl)
                                 this.gl.clear(this.gl.COLOR_BUFFER_BIT);
                             if (this.axisCtx)
@@ -7899,7 +7885,7 @@ return anstemp;
                                 e.preventDefault();
                             if (this.isSmoothZoomingActive) {
                                 this.stopSmoothZooming();
-                                if (this.performanceModeEnabled && this.isTransformingCache)
+                                if (this.performanceModeEnabled && (this.isTransformingCache || (this.orderedDrawingEnabled && this.isZooming)))
                                     this.handleZoomEnd();
                             }
                             if (e.touches.length === 1 && !this.touchState.pinching) {
@@ -7922,7 +7908,7 @@ return anstemp;
                                 this.touchState.pinching = true;
                                 this.zoomEventHistory = [];
                                 if (this.performanceModeEnabled) {
-                                    if (!this.isZooming || !this.isTransformingCache) {
+                                    if (!this.isZooming || (!this.orderedDrawingEnabled && !this.isTransformingCache)) {
                                         this.isZooming = true;
                                         this.captureCanvasStateForTransform();
                                         this.startPerformanceZoom();
@@ -7966,7 +7952,7 @@ return anstemp;
                         } else if (eventType === 'mousedown') {
                             if (this.isSmoothZoomingActive) {
                                 this.stopSmoothZooming();
-                                if (this.performanceModeEnabled && this.isTransformingCache)
+                                if (this.performanceModeEnabled && (this.isTransformingCache || (this.orderedDrawingEnabled && this.isZooming)))
                                     this.handleZoomEnd();
                             }
                             this.interactionWasPinch = false;
@@ -8027,8 +8013,7 @@ return anstemp;
                             this.axisScales[axis]=unit/this.scale;
                             this.offset[axis]=center[axis]-anchor*unit;
                             this.zoomEventHistory=[];
-                            this.isTransformingCache=false;
-                            this.axisScaleChanged();
+                            this.axisScaleChanged(this.orderedDrawingEnabled && this.isTransformingCache);
                             return;
                         }
                         const currentDist = this.getPinchDistance(e.touches);
@@ -8050,7 +8035,7 @@ return anstemp;
                         this.offset.x = currentCenter.x - initialCenterMathX * newScale;
                         this.offset.y = currentCenter.y + initialCenterMathY * newScale;
                         this.scale = newScale;
-                        this.requestDraw();
+                        this.requestDraw(true);
                     }
 
                     handleInteractionMove(e) {
@@ -9355,17 +9340,31 @@ return anstemp;
                             this.captureCanvasStateForTransform();
                             this.startPerformanceZoom();
                         }
-                        this.requestDraw();
+                        this.requestDraw(true);
                     }
                     captureCanvasStateForTransform() {
+                        if (!this.is3DMode && this.orderedDrawingEnabled) {
+                            this._orderedZoomSnapshot = null;
+                            this.isTransformingCache = this.globalPlayState === 0 && !this.isGlobalScriptRunning() &&
+                                (this.hasBatchedPlotEntries() || this.entries.some(entry => entry.type === 'geometry') ||
+                                    this.annotations.length > 0 || this.hasPenContent());
+                            this.transformInitialState = {offset:{...this.offset}, scale:this.scale, scaleX:this.scaleX, scaleY:this.scaleY};
+                            return;
+                        }
+                        if (!this.is3DMode && !this.hasBatchedPlotEntries() && !this.hasPenContent()) {
+                            this.isTransformingCache = false;
+                            return;
+                        }
                         if (this.globalPlayState !== 0)
                             return;
 
-                        this.renderAnnotationLayerIfNeeded(this.canvasContainer.clientWidth, this.canvasContainer.clientHeight);
-                        this.penOffscreenCanvas.width = this.annoCanvas.width;
-                        this.penOffscreenCanvas.height = this.annoCanvas.height;
-                        this.penOffscreenCtx.clearRect(0, 0, this.penOffscreenCanvas.width, this.penOffscreenCanvas.height);
-                        this.penOffscreenCtx.drawImage(this.annoCanvas, 0, 0);
+                        this._transformCacheHasPen = this.is3DMode || this.hasPenContent();
+                        if (this._transformCacheHasPen) {
+                            this.renderAnnotationLayerIfNeeded(this.canvasContainer.clientWidth, this.canvasContainer.clientHeight);
+                            this.penOffscreenCanvas.width = this.annoCanvas.width;
+                            this.penOffscreenCanvas.height = this.annoCanvas.height;
+                            this.penOffscreenCtx.drawImage(this.annoCanvas, 0, 0);
+                        }
 
                         this.isCapturingForCache = true;
                         this.isUsingPanOptimization = false;
@@ -9376,27 +9375,21 @@ return anstemp;
                             scale: this.scale
                         };
 
-                        this.draw();
-
-                        if (isWindows && this.gl) {
-                            this.gl.flush();
+                        try {
+                            this.draw();
+                            if (isWindows && this.gl) this.gl.flush();
+                        } finally {
+                            this.isCapturingForCache = false;
                         }
-
-                        this.isCapturingForCache = false;
 
                         this.offscreenCanvas.width = this.canvas.width;
                         this.offscreenCanvas.height = this.canvas.height;
                         const ctx = this.offscreenCtx;
-                        ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-
-                        if (isWindows) {
-
-                            ctx.drawImage(this.canvas, 0, 0);
+                        // In 2D the capture pass renders only into the main GL buffer.
+                        ctx.drawImage(this.canvas, 0, 0);
+                        if (isWindows && this.is3DMode) {
                             ctx.drawImage(this.axisCanvas, 0, 0);
-                            if(this.orderedDrawingEnabled)ctx.drawImage(this.annoCanvas, 0, 0);
-                        } else {
-
-                            ctx.drawImage(this.canvas, 0, 0);
+                            if (this.orderedDrawingEnabled) ctx.drawImage(this.annoCanvas, 0, 0);
                         }
 
                         this.glTop.clearColor(0, 0, 0, 0);
@@ -9404,6 +9397,34 @@ return anstemp;
                         this.annotationLayerDirty = true;
                         this.isTransformingCache = true;
                         this.draw();
+                    }
+
+                    beginOrderedZoomStep() {
+                        if (this.is3DMode || !this.orderedDrawingEnabled || !this.performanceModeEnabled ||
+                            this._asyncDrawing?.active || this.globalPlayState !== 0 || this.isGlobalScriptRunning()) return false;
+                        if (!this.isZooming || !this.isTransformingCache) {
+                            this.captureCanvasStateForTransform();
+                            this.startPerformanceZoom();
+                        }
+                        clearTimeout(this.zoomEndTimeout);
+                        this.zoomEndTimeout = setTimeout(() => this.handleZoomEnd(), 300);
+                        return this.isTransformingCache;
+                    }
+
+                    stepZoom2D(factor, impulse) {
+                        const center = this.getCenteredZoomAnchor2D();
+                        if (this.smoothPanningEnabled && this.performanceModeEnabled && this.globalPlayState === 0) {
+                            this.startSmoothZooming(impulse,center,'mouse');
+                            return;
+                        }
+                        const preview = this.beginOrderedZoomStep();
+                        const scale = Math.min(this.maxScale,Math.max(this.minScale,this.scale*factor));
+                        const ratio = scale/this.scale;
+                        this.offset.x = center.x - (center.x-this.offset.x)*ratio;
+                        this.offset.y = center.y - (center.y-this.offset.y)*ratio;
+                        this.scale = scale;
+                        if (!preview) this.clearPlotData();
+                        this.requestDraw(preview);
                     }
 
                     onZoom(e) {
@@ -9427,7 +9448,7 @@ return anstemp;
                                 (Math.abs(y - this.offset.y) <= 24 ? 'x' : null);
                             if (axis) {
                                 const unit = axis === 'y' ? this.scaleY : this.scaleX;
-                                this.setAxisUnitLength(axis, unit * (e.deltaY < 0 ? 1.12 : 1 / 1.12));
+                                this.setAxisUnitLength(axis, unit * (e.deltaY < 0 ? 1.12 : 1 / 1.12), false, this.beginOrderedZoomStep());
                                 return;
                             }
                         }
@@ -9490,11 +9511,15 @@ return anstemp;
                             this.scale = newScale;
 
                             this.zoomEndTimeout = setTimeout( () => this.handleZoomEnd(), 300);
-                            this.requestDraw();
+                            this.requestDraw(true);
                         }
                     }
 
                     startPanOptimization() {
+                        if (!this.is3DMode && (this.orderedDrawingEnabled || !this.hasBatchedPlotEntries())) {
+                            this.isUsingPanOptimization = false;
+                            return;
+                        }
                         if (this.globalPlayState === 0) {
                             this.panStartOffset = {
                                 ...this.offset
@@ -10763,10 +10788,25 @@ return anstemp;
                         input.checked = !this.is3DMode && !!this.smartColorInversionEnabled;
                         input.setAttribute('aria-disabled', String(!!this.is3DMode));
                         const row = input.closest('.settings-item-row');
-                        if (row) {
-                            row.classList.toggle('arch-2d-only-disabled', !!this.is3DMode);
-                            row.title = this.is3DMode ? '智能颜色反转仅在2D模式可用' : '';
-                        }
+                        if (row) row.classList.toggle('arch-2d-only-disabled', !!this.is3DMode);
+                    }
+
+                    get smartColorInversionActive() {
+                        return !this.is3DMode && this.smartColorInversionEnabled;
+                    }
+
+                    smartNeutralLevel(saturation, brightness) {
+                        if (this.isDarkModeActive && brightness < 10) return 1;
+                        if (!this.isDarkModeActive && brightness === 100 && saturation < 10) return 0;
+                        return null;
+                    }
+
+                    sidebarEntryColor(entry) {
+                        const {h,s,b} = entry.color;
+                        if (entry.type !== 'text') return this.hsbToHex(h,s,b);
+                        const neutral = this.smartNeutralLevel(s,b);
+                        if (neutral !== null) return neutral === 1 ? '#ffffff' : '#000000';
+                        return this.hsbToHex(h,s,b,false);
                     }
 
                     hsbToRgba(h_100, s_100, b_100, a_100, applyContrast=true) {
@@ -10774,11 +10814,12 @@ return anstemp;
                         let s = s_100 / 100;
                         let v = b_100 / 100;
                         let alpha = 1.0 - (a_100 / 100);
-                        if (applyContrast && !this.is3DMode && this.smartColorInversionEnabled) {
-                            if (!this.isDarkModeActive && b_100 === 100 && s_100 < 10)
-                                return `rgba(0, 0, 0, ${alpha})`;
-                            if (this.isDarkModeActive && b_100 < 10)
-                                return `rgba(255, 255, 255, ${alpha})`;
+                        if (applyContrast && this.smartColorInversionActive) {
+                            const neutral = this.smartNeutralLevel(s_100,b_100);
+                            if (neutral !== null) {
+                                const channel = neutral * 255;
+                                return `rgba(${channel}, ${channel}, ${channel}, ${alpha})`;
+                            }
                         }
 
                         let i = Math.floor(h / 60);
@@ -10839,11 +10880,9 @@ return anstemp;
                             }
                         }
                         const alpha = 1.0 - (a_100 / 100);
-                        if (!this.is3DMode && this.smartColorInversionEnabled) {
-                            if (!this.isDarkModeActive && b_100 === 100 && s_100 < 10)
-                                return [0.0, 0.0, 0.0, alpha];
-                            if (this.isDarkModeActive && b_100 < 10)
-                                return [1.0, 1.0, 1.0, alpha];
+                        if (this.smartColorInversionActive) {
+                            const neutral = this.smartNeutralLevel(s_100,b_100);
+                            if (neutral !== null) return [neutral, neutral, neutral, alpha];
                         }
 
                         let temp_h_100 = h_100;
@@ -19186,6 +19225,8 @@ const expressionFunc = new Function(...funcArgs,funcBody);
 
                     /* 开发索引 draw3D · 按照独立 3D 相机与裁剪范围绘制网格。 */
                     draw3D(fullCanvas = false) {
+                        this._gridBufferKey = null;
+                        this.leaveOrderedLayers();
                         if(this.gl) for(let i=0;i<this._maxVertexAttribs;i++) this.gl.disableVertexAttribArray(i);
                         if (this._pending3DViewportRebuild) this.recalculate3D();
                         else if (this._auxiliary3DDirty) this.calculateAuxiliary3D();
@@ -19616,14 +19657,11 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         if (this.originalSettingsBackup.performanceMode !== undefined) {
                             this.performanceModeEnabled = this.originalSettingsBackup.performanceMode;
                             this.smoothPanningEnabled = this.originalSettingsBackup.smoothPanning;
-                            this.lowPrecisionBufferEnabled = this.originalSettingsBackup.lowPrecision;
 
                             if (this.performanceModeToggle)
                                 this.performanceModeToggle.checked = this.performanceModeEnabled;
                             if (this.smoothPanningToggle)
                                 this.smoothPanningToggle.checked = this.smoothPanningEnabled;
-                            if (this.lowPrecisionBufferToggle)
-                                this.lowPrecisionBufferToggle.checked = this.lowPrecisionBufferEnabled;
                         }
 
                         this.isPanning = false;
@@ -19791,15 +19829,12 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                     restoreRenderPerformancePreferences(state={}) {
                         const preferences={
                             performanceModeEnabled:[true,'performanceModeToggle'],
-                            highPerformancePlottingEnabled:[false,'highPerformancePlottingToggle'],
-                            lowPrecisionBufferEnabled:[false,'lowPrecisionBufferToggle'],
                             overlayDrawingEnabled:[true,'overlayDrawingToggle']
                         };
                         for(const [key,[fallback,control]] of Object.entries(preferences)) {
                             this[key]=typeof state[key]==='boolean'?state[key]:fallback;
                             if(this[control])this[control].checked=this[key];
                         }
-                        this.lineWidth=this.highPerformancePlottingEnabled?1:2;
                     }
 
                     clearAllEntries() {
@@ -19908,16 +19943,14 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                             set,
                             ...extra
                         });
-                        const checkboxes = [['darkMode', '深色模式', 'dark-mode-toggle', 'isDarkModeActive'], ['smartColorInversion', '智能颜色反转', 'smart-color-inversion-toggle', 'smartColorInversionEnabled'], ['showCoordinateControls', '显示坐标系控制按钮', 'show-coordinate-controls-toggle', 'showCoordinateControls'], ['deleteConfirmation', '删除确认通知', 'delete-confirmation-toggle', 'deleteConfirmationEnabled'], ['overwriteConfirmation', '覆盖确认通知', 'overwrite-confirmation-toggle', 'overwriteConfirmationEnabled'], ['bigscreenMode', '大屏模式', 'bigscreen-mode-toggle', 'bigscreenMode'], ['geometryMeasurementDisplay', '显示几何测量', 'geometry-measurement-display-toggle', 'geometryMeasurementDisplayEnabled'], ['showPlaybackControls', '显示逐帧动画控制', 'show-playback-controls-toggle', 'showPlaybackControls'], ['overlayDrawing', '叠加绘制', 'overlay-drawing-toggle', 'overlayDrawingEnabled'], ['performanceMode', '性能模式', 'performance-mode-toggle', 'performanceModeEnabled'], ['highPerformancePlotting', '高性能绘图', 'high-performance-plotting-toggle', 'highPerformancePlottingEnabled'], ['lowPrecisionBuffer', '低精度缓冲', 'low-precision-buffer-toggle', 'lowPrecisionBufferEnabled'], ['showAxes', '显示坐标轴', 'show-axes-toggle', 'showAxes'], ['showAxisNumbers', '显示坐标数值', 'show-axis-numbers-toggle', 'showAxisNumbers'], ['showPointLabels', '显示点标签', 'show-point-labels-toggle', 'showPointLabels'], ['showHiddenMath', '显示隐藏数学对象', 'show-hidden-math-toggle', 'showHiddenMath'], ['showHiddenGeo', '显示隐藏几何对象', 'show-hidden-geo-toggle', 'showHiddenGeo'], ['smoothPanning', '平移惯性', 'smooth-panning-toggle', 'smoothPanningEnabled'], ['stylusMode', '手写笔模式', 'stylus-mode-toggle', 'stylusModeEnabled'], ['autoBreakpointDetection', '自动断点检测', 'auto-breakpoint-detection-toggle', 'autoBreakpointDetectionEnabled'], ['adaptivePlotting', '增强型断点判断', 'adaptive-plotting-toggle', 'adaptivePlottingEnabled'], ['adaptiveExtend', '自适应延伸', 'adaptive-extend-toggle', 'adaptiveExtendEnabled'], ['geometrySnap', '几何吸附', 'geometry-snap-toggle', 'geometrySnapEnabled'], ['continuousGeometry', '连续几何作图', 'continuous-geometry-toggle', 'continuousGeometryEnabled']];
+                        const checkboxes = [['darkMode', '深色模式', 'dark-mode-toggle', 'isDarkModeActive'], ['smartColorInversion', '智能颜色反转', 'smart-color-inversion-toggle', 'smartColorInversionEnabled'], ['showCoordinateControls', '显示坐标系控制按钮', 'show-coordinate-controls-toggle', 'showCoordinateControls'], ['deleteConfirmation', '删除确认通知', 'delete-confirmation-toggle', 'deleteConfirmationEnabled'], ['overwriteConfirmation', '覆盖确认通知', 'overwrite-confirmation-toggle', 'overwriteConfirmationEnabled'], ['bigscreenMode', '大屏模式', 'bigscreen-mode-toggle', 'bigscreenMode'], ['geometryMeasurementDisplay', '显示几何测量', 'geometry-measurement-display-toggle', 'geometryMeasurementDisplayEnabled'], ['showPlaybackControls', '显示逐帧动画控制', 'show-playback-controls-toggle', 'showPlaybackControls'], ['overlayDrawing', '叠加绘制', 'overlay-drawing-toggle', 'overlayDrawingEnabled'], ['performanceMode', '性能模式', 'performance-mode-toggle', 'performanceModeEnabled'], ['showAxes', '显示坐标轴', 'show-axes-toggle', 'showAxes'], ['showAxisNumbers', '显示坐标数值', 'show-axis-numbers-toggle', 'showAxisNumbers'], ['showPointLabels', '显示点标签', 'show-point-labels-toggle', 'showPointLabels'], ['showHiddenMath', '显示隐藏数学对象', 'show-hidden-math-toggle', 'showHiddenMath'], ['showHiddenGeo', '显示隐藏几何对象', 'show-hidden-geo-toggle', 'showHiddenGeo'], ['smoothPanning', '平移惯性', 'smooth-panning-toggle', 'smoothPanningEnabled'], ['stylusMode', '手写笔模式', 'stylus-mode-toggle', 'stylusModeEnabled'], ['autoBreakpointDetection', '自动断点检测', 'auto-breakpoint-detection-toggle', 'autoBreakpointDetectionEnabled'], ['adaptivePlotting', '增强型断点判断', 'adaptive-plotting-toggle', 'adaptivePlottingEnabled'], ['adaptiveExtend', '自适应延伸', 'adaptive-extend-toggle', 'adaptiveExtendEnabled'], ['geometrySnap', '几何吸附', 'geometry-snap-toggle', 'geometrySnapEnabled'], ['continuousGeometry', '连续几何作图', 'continuous-geometry-toggle', 'continuousGeometryEnabled']];
                         const preserveScriptSettings = name => {
 
                             if (engine.originalSettingsBackup?.performanceMode !== undefined) {
                                 if (name === 'performanceMode')
                                     engine.originalSettingsBackup.performanceMode = engine.performanceModeEnabled;
-                                if (name === 'smoothPanning' || (name === 'performanceMode' && engine.performanceModeEnabled) || (name === 'highPerformancePlotting' && engine.highPerformancePlottingEnabled))
+                                if (name === 'smoothPanning')
                                     engine.originalSettingsBackup.smoothPanning = engine.smoothPanningEnabled;
-                                if (name === 'lowPrecisionBuffer')
-                                    engine.originalSettingsBackup.lowPrecision = engine.lowPrecisionBufferEnabled;
                             }
                         }
                         ;
@@ -19932,7 +19965,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                 input.dispatchEvent(new Event('change',{
                                     bubbles: true
                                 }));
-                                if (['performanceMode', 'smoothPanning', 'lowPrecisionBuffer', 'highPerformancePlotting'].includes(name))
+                                if (['performanceMode', 'smoothPanning'].includes(name))
                                     preserveScriptSettings(name);
                             }
                             , {
@@ -20086,6 +20119,9 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                             engine.setOrderedDrawingEnabled(boolean(value));
                         }, {controlId:'ordered-drawing-toggle'});
                         const resolveSetting = name => {
+                            if (['highPerformancePlotting','high-performance-plotting-toggle','高性能绘图',
+                                'lowPrecisionBuffer','low-precision-buffer-toggle','低精度缓冲'].includes(name))
+                                return {get: () => false, set: boolean};
                             if (name === 'annotationBgFade' || name === 'annotation-bg-fade-toggle' || name === '批注背景淡化')
                                 return {get: () => true, set: boolean};
                             const item = registry.get(name === 'colorInversion' ? 'smartColorInversion' : name) || [...registry.values()].find(item => item.label === name || item.controlId === name);
@@ -21004,13 +21040,11 @@ const expressionFunc = new Function(...funcArgs,funcBody);
 
                         this.originalSettingsBackup = {
                             performanceMode: this.performanceModeEnabled,
-                            smoothPanning: this.smoothPanningEnabled,
-                            lowPrecision: this.lowPrecisionBufferEnabled
+                            smoothPanning: this.smoothPanningEnabled
                         };
 
                         this.performanceModeEnabled = false;
                         this.smoothPanningEnabled = false;
-                        this.lowPrecisionBufferEnabled = false;
 
                         if (this.performanceModeToggle)
                             this.performanceModeToggle.checked = false;
@@ -22226,7 +22260,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                 classes.push('text-item');
                             if (entry.type === 'geometry')
                                 classes.push('geometry-item');
-                            const color = this.hsbToHex(entry.color.h, entry.color.s, entry.color.b);
+                            const color = this.sidebarEntryColor(entry);
                             const entryColorForBar = entry.visible ? color : 'rgba(128,128,128,0.4)';
                             const entryVisibleOpacity = entry.visible ? 1 : 0.3;
                             style = `--entry-color: ${entryColorForBar}; --entry-visible-opacity: ${entryVisibleOpacity};`;
@@ -22255,7 +22289,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
 
                             if (entry.type === 'text') {
 
-                                const textColor = this.hsbToHex(entry.color.h, entry.color.s, entry.color.b);
+                                const textColor = this.sidebarEntryColor(entry);
                                 const contentOpacity = 1 - (entry.color.a / 100);
 
                                 if (entry.content && entry.content.trim().toLowerCase().startsWith('data:image')) {
@@ -22791,7 +22825,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         const entryColor = entry.color;
 
                         if (entry.type === 'function' || entry.type === 'geometry' || entry.type === 'text' || entry.type === 'point_list') {
-                            const hexColor = this.hsbToHex(entryColor.h, entryColor.s, entryColor.b);
+                            const hexColor = this.sidebarEntryColor(entry);
                             itemElement.style.setProperty('--entry-color', entry.visible ? hexColor : 'rgba(128,128,128,0.4)');
                             itemElement.style.setProperty('--entry-visible-opacity', entry.visible ? 1 : 0.3);
                         }
@@ -22800,7 +22834,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                             if (content) {
                                 content.style.opacity = String(1 - entryColor.a / 100);
                                 if (content.tagName === 'SPAN')
-                                    content.style.color = this.hsbToHex(entryColor.h, entryColor.s, entryColor.b);
+                                    content.style.color = this.sidebarEntryColor(entry);
                             }
                         }
 
@@ -22975,11 +23009,16 @@ ${(entry.labelMode || 'name') === 'label' ? `
                     getAxisUnitLength(axis, is3D=this.is3DMode) {
                         return is3D ? 1 / this['scale'+axis.toUpperCase()+'3D'] : this['scale'+axis.toUpperCase()];
                     }
-                    axisScaleChanged() {
-                        this.isTransformingCache = false;
+                    axisScaleChanged(preview=false) {
                         this.annotationLayerDirty = true;
                         this.annotationBatchesDirty = true;
                         this._auxiliary3DDirty = true;
+                        if (preview) {
+                            this.updateAxisSettingsPanel?.();
+                            this.requestDraw(true);
+                            return;
+                        }
+                        this.isTransformingCache = false;
                         if (this._implicitGLCache) this._implicitGLCache.version = -1;
                         this._implicitCellCache?.clear();
                         this.clearPlotData();
@@ -22989,7 +23028,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         this.updateAxisSettingsPanel?.();
                         this.requestDraw();
                     }
-                    setAxisUnitLength(axis, value, is3D=this.is3DMode) {
+                    setAxisUnitLength(axis, value, is3D=this.is3DMode, preview=false) {
                         if (!(is3D ? ['x','y','z'] : ['x','y']).includes(axis) || !Number.isFinite(value) || value <= 0) return false;
                         const min=is3D ? 0.01 : this.minScale, max=is3D ? 1000 : this.maxScale;
                         if (value < min || value > max) return false;
@@ -22998,7 +23037,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                             if (is3D) this.scale3D=1/value; else this.scale=value;
                             ratios.x=ratios.y=ratios.z=1;
                         } else ratios[axis]=is3D ? value*this.scale3D : value/this.scale;
-                        this.axisScaleChanged();
+                        this.axisScaleChanged(preview);
                         return true;
                     }
                     setAxesLocked(locked, is3D=this.is3DMode) {
@@ -23520,6 +23559,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                     }
                     plotAllGeometryGL(cssWidth, cssHeight, includePolygonOutlines=true, includePointMarkers=true) {
                         const geometryEntries = this.entries.filter(e => {
+                            if (e.type !== 'geometry' || !e.isMeaningful) return false;
                             const isFrameVisible = this.isEntryInRenderedFrame(e);
 
                             if (this.isHiddenByCheckbox(e))
@@ -23530,14 +23570,14 @@ ${(entry.labelMode || 'name') === 'label' ? `
                             if (!isVisible && !this.showHiddenGeo)
                                 return false;
 
-                            return e.type === 'geometry' && e.isMeaningful && isFrameVisible;
+                            return isFrameVisible;
                         }
                         );
                         if (geometryEntries.length === 0)
                             return;
                         const polygons = geometryEntries.filter(e => ['polygon', 'polyeq'].includes(e.geometryType));
                         const points = geometryEntries.filter(e => this.isGeometryPointMarker(e));
-                        const otherGeometry = geometryEntries.filter(e => !['polygon', 'polyeq'].includes(e.geometryType) && !points.includes(e));
+                        const otherGeometry = geometryEntries.filter(e => !['polygon', 'polyeq'].includes(e.geometryType) && !this.isGeometryPointMarker(e));
                         this.polyeqRenderNames = new Set(this.entries.filter(e => e.type === 'geometry' && e.geometryType === 'polyeq' && e.name).map(e => e.name.toLowerCase()));
 
                         otherGeometry.forEach(entry => this.plotSingleGeometryGL(entry, cssWidth, cssHeight));
@@ -24142,12 +24182,8 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         return [0, 0, 0, 1];
                     }
                     drawAxisNumbers(cssWidth, cssHeight, textRenderer=null) {
-                        if (!this.showAxes || !this.showAxisNumbers) {
-                            if (!this._drawingOrderedScene) this.axisCtx.clearRect(0, 0, this.axisCanvas.width, this.axisCanvas.height);
-                            return;
-                        }
+                        if (!this.showAxes || !this.showAxisNumbers) return;
                         const dpr = window.devicePixelRatio || 1;
-                        if (!this._drawingOrderedScene) this.axisCtx.clearRect(0, 0, this.axisCanvas.width, this.axisCanvas.height);
                         this.axisCtx.save();
                         this.axisCtx.scale(dpr, dpr);
 
@@ -24367,6 +24403,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                     }
 
                     disposeTextGL() {
+                        this._gridBufferKey = null;
                         const cache = this._textGLCache;
                         this._textGLCache = null;
                         this._textGLFailed = false;
@@ -24375,6 +24412,10 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         for (const record of cache.labels.values())
                             for (const tile of record.tiles)
                                 if (gl.isTexture(tile.texture)) gl.deleteTexture(tile.texture);
+                        if (cache.axisBatch) {
+                            gl.deleteBuffer(cache.axisBatch.buffer);
+                            gl.deleteTexture(cache.axisBatch.texture);
+                        }
                         if (gl.isBuffer(cache.buffer)) gl.deleteBuffer(cache.buffer);
                         if (gl.isProgram(cache.program)) gl.deleteProgram(cache.program);
                     }
@@ -24397,15 +24438,16 @@ ${(entry.labelMode || 'name') === 'label' ? `
                             document.fonts.addEventListener('loadingerror', this._textFontListener);
                         }
                         const vertex = this.createShader(gl, gl.VERTEX_SHADER, `
-                            attribute vec2 a_corner;
+                            attribute vec4 a_corner;
+                            uniform bool u_axisBatch;
                             uniform vec4 u_rect;
                             uniform vec4 u_uvRect;
                             uniform vec2 u_viewport;
                             varying vec2 v_uv;
                             void main() {
-                                vec2 pixel = u_rect.xy + a_corner * u_rect.zw;
+                                vec2 pixel = u_rect.xy + a_corner.xy * u_rect.zw;
                                 gl_Position = vec4(pixel / u_viewport * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
-                                v_uv = u_uvRect.xy + a_corner * u_uvRect.zw;
+                                v_uv = u_axisBatch ? a_corner.zw : u_uvRect.xy + a_corner.xy * u_uvRect.zw;
                             }`);
                         const fragment = this.createShader(gl, gl.FRAGMENT_SHADER, `
                             precision mediump float;
@@ -24424,6 +24466,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         cache = this._textGLCache = {
                             gl, dpr, widthLimit, program, buffer, canvas, ctx: canvas.getContext('2d'),
                             corner: gl.getAttribLocation(program, 'a_corner'),
+                            batched: gl.getUniformLocation(program, 'u_axisBatch'),
                             rect: gl.getUniformLocation(program, 'u_rect'),
                             uvRect: gl.getUniformLocation(program, 'u_uvRect'),
                             viewport: gl.getUniformLocation(program, 'u_viewport'),
@@ -24471,26 +24514,105 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         if (!this.showAxes || !this.showAxisNumbers) return true;
                         const cache = this.getTextGLCache(cssWidth);
                         if (!cache) return false;
+                        const {gl,dpr} = cache;
+                        const labels = [];
                         this.drawAxisNumbers(cssWidth,cssHeight,(text,x,y,style) => {
-                            const {font,textAlign,textBaseline,fillStyle} = style, {dpr,ctx} = cache;
-                            const key = JSON.stringify(['axis',text,font,textAlign,textBaseline,fillStyle]);
-                            const paintStyle = context => Object.assign(context,{font,textAlign,textBaseline,fillStyle});
-                            let record = cache.labels.get(key);
-                            if (record) { cache.labels.delete(key); cache.labels.set(key,record); }
-                            else {
-                                paintStyle(ctx);
-                                const metrics = ctx.measureText(text);
-                                const left = Math.floor(-metrics.actualBoundingBoxLeft*dpr)-2;
-                                const top = Math.floor(-metrics.actualBoundingBoxAscent*dpr)-2;
-                                const width = Math.max(1,Math.ceil(metrics.actualBoundingBoxRight*dpr)+2-left);
-                                const height = Math.max(1,Math.ceil(metrics.actualBoundingBoxDescent*dpr)+2-top);
-                                record = this.getTextBitmapGL(cache,key,width,height,(context,canvas,tx,ty) => {
-                                    paintStyle(context); context.setTransform(dpr,0,0,dpr,-left-tx,-top-ty);
-                                    context.fillText(text,0,0);
-                                },left,top);
-                            }
-                            this.drawTextTextureGL(cache,record,x,y,cssWidth,cssHeight);
+                            const {font,textAlign,textBaseline,fillStyle} = style;
+                            const key = JSON.stringify([text,font,textAlign,textBaseline,fillStyle]);
+                            labels.push({key,text,font,textAlign,textBaseline,fillStyle,
+                                x:Math.round(x*dpr), y:Math.round(y*dpr)});
                         });
+                        if (!labels.length) return true;
+                        const batch = cache.axisBatch ||= {buffer:gl.createBuffer(), texture:gl.createTexture(), regions:new Map()};
+                        gl.activeTexture(gl.TEXTURE0);
+                        gl.bindTexture(gl.TEXTURE_2D,batch.texture);
+                        if (labels.some(label => !batch.regions.has(label.key))) {
+                            if (!this.buildAxisAtlas(cache,batch,labels)) return false;
+                            batch.previous = null;
+                        }
+                        gl.bindBuffer(gl.ARRAY_BUFFER,batch.buffer);
+                        const previous = batch.previous;
+                        if (!previous || previous.length !== labels.length ||
+                            labels.some((label,i) => label.key !== previous[i].key || label.x !== previous[i].x || label.y !== previous[i].y)) {
+                            const vertices = new Float32Array(labels.length * 24);
+                            let at = 0;
+                            for (const label of labels) {
+                                const r = batch.regions.get(label.key);
+                                const x = (label.x+r.left)/dpr, y = (label.y+r.top)/dpr;
+                                const right = x+r.width/dpr, bottom = y+r.height/dpr;
+                                vertices.set([x,y,r.u,r.v, right,y,r.u1,r.v, x,bottom,r.u,r.v1,
+                                    x,bottom,r.u,r.v1, right,y,r.u1,r.v, right,bottom,r.u1,r.v1], at);
+                                at += 24;
+                            }
+                            gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.DYNAMIC_DRAW);
+                            batch.previous = labels;
+                        }
+                        gl.useProgram(cache.program);
+                        gl.vertexAttribPointer(cache.corner,4,gl.FLOAT,false,0,0);
+                        gl.enableVertexAttribArray(cache.corner);
+                        gl.uniform2f(cache.viewport,cssWidth,cssHeight);
+                        gl.uniform4f(cache.rect,0,0,1,1);
+                        gl.uniform4f(cache.tint,1,1,1,1);
+                        gl.uniform1i(cache.sampler,0);
+                        gl.uniform1i(cache.batched,1);
+                        gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+                        gl.drawArrays(gl.TRIANGLES,0,labels.length*6);
+                        gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+                        gl.uniform1i(cache.batched,0);
+                        if (cache.corner !== this.attributeLocations.vertexPosition) gl.disableVertexAttribArray(cache.corner);
+                        gl.useProgram(this.shaderProgramLines);
+                        return true;
+                    }
+
+                    buildAxisAtlas(cache,batch,labels) {
+                        // The atlas contains only visible, shaped labels. Integral device-pixel
+                        // origins and a two-pixel transparent gutter preserve glyph sampling.
+                        const {ctx,canvas,gl,dpr,tileSize} = cache;
+                        const regions = new Map();
+                        let widest = 1, area = 0;
+                        const style = label => {
+                            ctx.font = label.font; ctx.textAlign = label.textAlign;
+                            ctx.textBaseline = label.textBaseline; ctx.fillStyle = label.fillStyle;
+                        };
+                        for (const label of labels) {
+                            if (regions.has(label.key)) continue;
+                            style(label);
+                            const m = ctx.measureText(label.text);
+                            const left = Math.floor(-m.actualBoundingBoxLeft*dpr)-2;
+                            const top = Math.floor(-m.actualBoundingBoxAscent*dpr)-2;
+                            const width = Math.max(1,Math.ceil(m.actualBoundingBoxRight*dpr)+2-left);
+                            const height = Math.max(1,Math.ceil(m.actualBoundingBoxDescent*dpr)+2-top);
+                            if (!(width <= tileSize && height <= tileSize)) return false;
+                            regions.set(label.key,{label,left,top,width,height});
+                            widest = Math.max(widest,width); area += width*height;
+                        }
+                        const width = Math.min(tileSize, Math.max(widest, Math.ceil(Math.sqrt(area))));
+                        let x = 0, y = 0, rowHeight = 0;
+                        for (const r of regions.values()) {
+                            if (x+r.width > width) {x = 0; y += rowHeight; rowHeight = 0;}
+                            r.x = x; r.y = y; x += r.width;
+                            rowHeight = Math.max(rowHeight,r.height);
+                        }
+                        const height = y+rowHeight;
+                        if (height > tileSize) return false;
+                        canvas.width = width; canvas.height = height;
+                        for (const r of regions.values()) {
+                            style(r.label);
+                            ctx.setTransform(dpr,0,0,dpr,r.x-r.left,r.y-r.top);
+                            ctx.fillText(r.label.text,0,0);
+                            r.u = r.x/width; r.v = r.y/height;
+                            r.u1 = (r.x+r.width)/width; r.v1 = (r.y+r.height)/height;
+                        }
+                        ctx.resetTransform();
+                        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+                        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+                        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+                        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+                        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+                        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
+                        try { gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,canvas); }
+                        finally { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false); }
+                        batch.regions = regions;
                         return true;
                     }
 
@@ -24695,13 +24817,14 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         this.axisCtx.font = "20px 'HarmonyOS_SC', Arial";
 
                         const pointEntries = (onlyEntry ? [onlyEntry] : this.entries).filter(e => {
+                            if (!this.isGeometryPointMarker(e) || !e.isMeaningful) return false;
                             const isFrameVisible = this.isEntryInRenderedFrame(e);
 
                             if (this.isHiddenByCheckbox(e))
                                 return false;
                             const isVisible = this.getEffectiveVisibility(e);
 
-                            return (e.type === 'geometry' && ['point', 'midpoint', 'intersect', 'rotate', 'reflect', 'translate'].includes(e.geometryType)) && isVisible && e.isMeaningful && isFrameVisible && Number.isFinite(e.x_val) && Number.isFinite(e.y_val);
+                            return isVisible && isFrameVisible && Number.isFinite(e.x_val) && Number.isFinite(e.y_val);
                         }
                         );
 
@@ -24938,11 +25061,13 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         this.axisCtx.scale(dpr, dpr);
 
                         const polygonEntries = (onlyEntry ? [onlyEntry] : this.entries).filter(e => {
+                            if (e.type !== 'geometry' || !['polygon','polyeq'].includes(e.geometryType) ||
+                                !e.isMeaningful || !(e.points?.length > 2)) return false;
                             if(this.isHiddenByCheckbox(e))return false;
                             if (!this.isEntryInRenderedFrame(e)) return false;
                             const isVisible = this.getEffectiveVisibility(e);
                             const isSelected = this.selectionState.selectedEntries.includes(e);
-                            return e.type === 'geometry' && ['polygon', 'polyeq'].includes(e.geometryType) && (isVisible || this.showHiddenGeo || isSelected) && e.isMeaningful && e.points && e.points.length > 2;
+                            return isVisible || this.showHiddenGeo || isSelected;
                         }
                         );
 
@@ -25084,19 +25209,21 @@ ${(entry.labelMode || 'name') === 'label' ? `
                     getSceneDrawOrder() {
                         const entries=this.entries, annotations=this.annotations || [];
                         const previous=this._sceneDrawOrder;
-                        let changed=!previous || previous.length!==entries.length+annotations.length;
-                        const objects=[...entries,...annotations];
-                        for (let i=0;i<objects.length;i++) {
-                            const object=objects[i];
+                        const count = entries.length + annotations.length;
+                        let changed = !previous || previous.length !== count || this._sceneEntryCount !== entries.length;
+                        for (let i=0; i<count; i++) {
+                            const object = i < entries.length ? entries[i] : annotations[i-entries.length];
                             if (!Number.isSafeInteger(object.creationOrder) || object.creationOrder<1)
                                 object.creationOrder=this._nextCreationOrder=(this._nextCreationOrder || 1)+1;
                             this._nextCreationOrder=Math.max(this._nextCreationOrder || 1,object.creationOrder+1);
                             if (this._sceneDrawSources?.[i]!==object || this._sceneDrawNumbers?.[i]!==object.creationOrder) changed=true;
                         }
                         if (changed) {
+                            const objects = [...entries, ...annotations];
+                            this._sceneEntryCount = entries.length;
                             this._sceneDrawSources=objects;
                             this._sceneDrawNumbers=objects.map(object=>object.creationOrder);
-                            this._sceneDrawOrder=objects.map((object,index)=>({object,kind:index<entries.length?'entry':'annotation'}))
+                            this._sceneDrawOrder=objects.map((object,index)=>({object,index,kind:index<entries.length?'entry':'annotation'}))
                                 .sort((a,b)=>a.object.creationOrder-b.object.creationOrder);
                         }
                         return this._sceneDrawOrder;
@@ -25163,107 +25290,278 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         const enabled = this.orderedDrawingPreferred && this.currentUIMode !== 'annotation';
                         if (enabled === this.orderedDrawingEnabled) return;
                         this.orderedDrawingEnabled = enabled;
+                        this._gridBufferKey = null;
+                        this._syncOrderedView = null;
                         this.isTransformingCache=false;this.isUsingPanOptimization=false;
                         this.annotationLayerDirty=true;this.annotationLayerStateKey=null;
-                        if(!this.orderedDrawingEnabled){this.disposePolygonGL();this.disposeTextGL();}
-                        else this.disposeBatchedPointBuffers();
+                        if (!enabled) {
+                            this.disposePolygonGL();
+                            this.disposeTextGL();
+                        } else {
+                            this.disposeBatchedPointBuffers();
+                            if (this.isZooming && !this.is3DMode && !this._asyncDrawing?.active) this.restoreOriginalPrecisions();
+                        }
                         this.requestDraw();
                     }
 
-                    drawBatchedScene2D(drawPackets=null) {
-                        const gl=this.gl,ctx=this.axisCtx;
-                        const width=this.canvasContainer.clientWidth,height=this.canvasContainer.clientHeight;
-                        if(!gl || !this.shaderProgramLines || width<=0 || height<=0)return;
+                    gridBufferKey(width,height,dpr,background) {
+                        if (this.gridStyle === 'hidden' && !this.showAxes) return 'blank:' + background;
+                        return JSON.stringify([background,width,height,dpr,this.scale,this.scaleX,this.scaleY,
+                            this.offset.x,this.offset.y,this.gridStyle,this.showAxes,this.showAxisNumbers,this.isDarkModeActive,
+                            this.isTransparencyEnabled,this.isPortraitMode,this.lastValidSidebarRight,document.body.className,
+                            getComputedStyle(document.documentElement).getPropertyValue('--axis-number-color')]);
+                    }
+
+                    hasBatchedPlotEntries() {
+                        return this.entries.some(entry => entry.type === 'function' || entry.type === 'point_list');
+                    }
+
+                    hasPenContent() {
+                        return this.pen.segments.length > 0 || this.pen.fills.length > 0 ||
+                            (this.annotationState.isDrawing && this.annotationState.mode === 'pen' && this.annotationState.currentDrawingPath.length > 1) ||
+                            this.annotations.some(annotation => annotation.type === 'pen');
+                    }
+
+                    drawBatchedScene2D(drawPackets=null, hasPackets=!!drawPackets) {
+                        this.leaveOrderedLayers();
+                        const gl=this.gl, ctx=this.axisCtx;
+                        const width=this.canvasContainer.clientWidth, height=this.canvasContainer.clientHeight;
+                        if (!gl || !this.shaderProgramLines || width<=0 || height<=0) return;
                         this._batchedPointFrame=(this._batchedPointFrame || 0)+1;
                         const dpr=window.devicePixelRatio || 1;
-                        if(this.canvas.width!==Math.max(1,Math.round(width*dpr)) || this.canvas.height!==Math.max(1,Math.round(height*dpr)))this.resizeCanvas();
-                        for(let i=0;i<this._maxVertexAttribs;i++)gl.disableVertexAttribArray(i);
-                        gl.disable(gl.DEPTH_TEST);gl.disable(gl.STENCIL_TEST);
-                        gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
-                        const bg=this.cssColorToRgbaArray(getComputedStyle(document.documentElement).getPropertyValue('--canvas-bg-color').trim());
-                        if(this.isCapturingForCache)gl.clearColor(0,0,0,0);
-                        else gl.clearColor(bg[0],bg[1],bg[2],1);
-                        gl.clear(gl.COLOR_BUFFER_BIT);
-                        ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
-                        gl.useProgram(this.shaderProgramLines);
-                        gl.uniform2f(this.uniformLocations.canvasCssSize,width,height);
-                        gl.uniform2f(this.uniformLocations.viewOffset,this.offset.x,this.offset.y);
-                        gl.uniform2f(this.uniformLocations.viewScale,this.scaleX,this.scaleY);
-                        if(!this.isCapturingForCache){this.drawGridGL(width,height);this.drawAxesGL(width,height);this.drawAxisNumbers(width,height);}
+                        if (this.canvas.width!==Math.max(1,Math.round(width*dpr)) || this.canvas.height!==Math.max(1,Math.round(height*dpr))) this.resizeCanvas();
+                        const capture=this.isCapturingForCache;
+                        const geometry=this.entries.some(entry => entry.type === 'geometry');
+                        const plots=this.hasBatchedPlotEntries();
                         const interacting=this.draggingPoint || this.selectionState.isMoving || this.selectionState.isSelecting ||
                             this.variableCardInteraction?.active || this.annotationInteraction?.type;
-                        const cached=!drawPackets && !this.isCapturingForCache && !interacting &&
+                        const cached=!drawPackets && !capture && !interacting &&
                             (this.isTransformingCache || ((this.isPanning || this.dragging || this.isSmoothPanningActive) && this.isUsingPanOptimization));
-                        if(cached){
+                        const background=capture ? '' : getComputedStyle(document.documentElement).getPropertyValue('--canvas-bg-color').trim();
+                        const gridKey=!capture && !geometry && !plots && !hasPackets ? this.gridBufferKey(width,height,dpr,background) : null;
+                        const reuseGrid=gridKey !== null && gridKey === this._gridBufferKey;
+                        this._gridBufferKey=null;
+                        ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
+
+                        if (!reuseGrid) {
+                            for (let i=0;i<this._maxVertexAttribs;i++) gl.disableVertexAttribArray(i);
+                            gl.disable(gl.DEPTH_TEST); gl.disable(gl.STENCIL_TEST);
+                            gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
+                            if (capture) gl.clearColor(0,0,0,0);
+                            else {
+                                if (this._batchedBackground?.css !== background) {
+                                    this._batchedBackground={css:background, rgba:this.cssColorToRgbaArray(background)};
+                                }
+                                const [r,g,b]=this._batchedBackground.rgba;
+                                gl.clearColor(r,g,b,1);
+                            }
+                            gl.clear(gl.COLOR_BUFFER_BIT);
+                            gl.useProgram(this.shaderProgramLines);
+                            gl.uniform2f(this.uniformLocations.canvasCssSize,width,height);
+                            gl.uniform2f(this.uniformLocations.viewOffset,this.offset.x,this.offset.y);
+                            gl.uniform2f(this.uniformLocations.viewScale,this.scaleX,this.scaleY);
+                            if (!capture) { this.drawGridGL(width,height); this.drawAxesGL(width,height); }
+                            if (drawPackets) {
+                                if (hasPackets) drawPackets();
+                            } else if (!cached && (plots || this._implicitDisplayEntries?.length)) {
+                                this.processImplicitBlocksOnGrid(width,height);
+                                for (const entry of this.entries) {
+                                    if (!['function','point_list'].includes(entry.type) || !this.isSceneEntryVisible(entry)) continue;
+                                    if (entry.type==='point_list') this.plotPointListGL(entry,width,height);
+                                    else if (!entry.compilationError) {
+                                        if ((entry.plotType==='x'||entry.plotType==='y')&&entry.func) this.plotExplicitFunctionGL(entry,width,height);
+                                        else if (entry.plotType==='parametric'&&entry.funcX&&entry.funcY) this.plotParametricFunctionGL(entry,width,height);
+                                    }
+                                }
+                                if (this._implicitDisplayEntries?.length) this.drawImplicitGL(width,height);
+                            }
+                            if (capture) return;
+                            if (geometry && !drawPackets) this.plotAllGeometryGL(width,height,false,false);
+                            // Tick text used to be the bottom of the 2D overlay. Submit it
+                            // after all base-layer GL geometry, before any overlay content.
+                            if (this.drawAxisNumbersGL(width,height)) this._gridBufferKey=gridKey;
+                            else this.drawAxisNumbers(width,height);
+                        } else this._gridBufferKey=gridKey;
+
+                        if (cached && plots) {
                             ctx.save();
-                            if(this.isTransformingCache){
+                            if (this.isTransformingCache) {
                                 const factor=this.scale/this.transformInitialState.scale;
                                 ctx.translate((this.offset.x-this.transformInitialState.offset.x*factor)*dpr,(this.offset.y-this.transformInitialState.offset.y*factor)*dpr);
                                 ctx.scale(factor,factor);
-                            }else ctx.translate((this.offset.x-this.panStartOffset.x)*dpr,(this.offset.y-this.panStartOffset.y)*dpr);
-                            ctx.drawImage(this.offscreenCanvas,0,0);ctx.restore();
-                        }else if(drawPackets)drawPackets();
-                        else {
-                            this.processImplicitBlocksOnGrid(width,height);
-                            for(const entry of this.entries){
-                                if(!['function','point_list'].includes(entry.type) || !this.isSceneEntryVisible(entry))continue;
-                                if(entry.type==='point_list')this.plotPointListGL(entry,width,height);
-                                else if(!entry.compilationError){
-                                    if((entry.plotType==='x'||entry.plotType==='y')&&entry.func)this.plotExplicitFunctionGL(entry,width,height);
-                                    else if(entry.plotType==='parametric'&&entry.funcX&&entry.funcY)this.plotParametricFunctionGL(entry,width,height);
-                                }
-                            }
-                            this.drawImplicitGL(width,height);
+                            } else ctx.translate((this.offset.x-this.panStartOffset.x)*dpr,(this.offset.y-this.panStartOffset.y)*dpr);
+                            ctx.drawImage(this.offscreenCanvas,0,0); ctx.restore();
                         }
-                        if(this.isCapturingForCache)return;
-                        if(!drawPackets)this.plotAllGeometryGL(width,height,false,false);
-                        // Browser-composited persistent layers: no per-object canvas
-                        // copy, creation-order lookup, or text/polygon shader switches.
-                        this.drawPolygons2D(width,height);
+                        if (geometry) this.drawPolygons2D(width,height);
                         this.drawGeometryBuiltinHighlight(width,height);
-                        this._drawSafeFilteredAnnotations(['image','pdf']);
-                        this.drawGeometryLabels(width,height);this.drawMeasurements(width,height);
-                        // All geometry markers share the final geometry layer, above
-                        // both WebGL shapes and Canvas polygons/measurements.
-                        this.drawGeometryPointMarkers2D(width,height);
-                        this._drawSafeFilteredAnnotations(['text','audio','checkbox','pen']);
-                        this.drawActiveTrajectory();this.drawVariableCards();
-                        if(cached && this.isTransformingCache){
-                            const factor=this.scale/this.transformInitialState.scale;
-                            ctx.save();ctx.translate((this.offset.x-this.transformInitialState.offset.x*factor)*dpr,(this.offset.y-this.transformInitialState.offset.y*factor)*dpr);
-                            ctx.scale(factor,factor);ctx.drawImage(this.penOffscreenCanvas,0,0);ctx.restore();
-                        }else this.renderAnnotationLayerIfNeeded(width,height);
+                        if (this.annotations.length) this._drawSafeFilteredAnnotations(['image','pdf']);
+                        if (geometry) {
+                            this.drawGeometryLabels(width,height);
+                            if (this.entries.some(entry=>['length','area','angle'].includes(entry.geometryType))) this.drawMeasurements(width,height);
+                            this.drawGeometryPointMarkers2D(width,height);
+                        }
+                        if (this.annotations.length) this._drawSafeFilteredAnnotations(['text','audio','checkbox','pen']);
+                        this.drawActiveTrajectory(); this.drawVariableCards();
+                        if (cached && this.isTransformingCache) {
+                            if (this._transformCacheHasPen) {
+                                const factor=this.scale/this.transformInitialState.scale;
+                                ctx.save();ctx.translate((this.offset.x-this.transformInitialState.offset.x*factor)*dpr,(this.offset.y-this.transformInitialState.offset.y*factor)*dpr);
+                                ctx.scale(factor,factor);ctx.drawImage(this.penOffscreenCanvas,0,0);ctx.restore();
+                            }
+                        } else this.renderAnnotationLayerIfNeeded(width,height);
                         this.drawStatistics2D();this._drawSelectionUI(ctx,dpr);this.drawScreenshotUI();
-                        for(const [entry,record] of this._batchedPointBuffers || [])if(record.frame!==this._batchedPointFrame){
+                        for (const [entry,record] of this._batchedPointBuffers || []) if (record.frame!==this._batchedPointFrame) {
                             gl.deleteBuffer(record.buffer);this._batchedPointBuffers.delete(entry);
                         }
                     }
 
+                    leaveOrderedLayers() {
+                        if (!this._orderedLayersActive) return;
+                        this.canvasContainer.classList.remove('ordered-layers');
+                        this._orderedLayersActive = false;
+                        this._syncOrderedView = null;
+                        this._gridBufferKey = null;
+                        this._orderedPenIsClear = false;
+                    }
 
-                    drawOrderedScene2D(drawPackets=null) {
-                        const gl=this.gl, top=this.glTop, ctx=this.axisCtx;
+                    plotLayers(includePen=true) {
+                        if (!this._orderedLayersActive)
+                            return includePen ? [this.canvas,this.axisCanvas,this.annoCanvas] : [this.canvas,this.axisCanvas];
+                        const layers = [this.canvas, this.annoCanvas, this.axisCanvas];
+                        const buffer = this._orderedUnderlay?.canvas;
+                        if (buffer && !buffer.hidden) layers.splice(buffer.classList.contains('above-plot') ? 1 : 0, 0, buffer);
+                        return layers;
+                    }
+
+                    paintPlotLayers(ctx, coordinates, includePen=true) {
+                        if (this._orderedLayersActive) {
+                            ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--canvas-bg-color').trim() || '#fff';
+                            ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+                        }
+                        for (const layer of this.plotLayers(includePen)) ctx.drawImage(layer, ...coordinates);
+                    }
+
+                    prepareOrderedUnderlay() {
+                        if (!this._orderedUnderlay) {
+                            const canvas = document.createElement('canvas');
+                            canvas.id = 'ordered-underlay';
+                            canvas.setAttribute('aria-hidden', 'true');
+                            this.canvas.before(canvas);
+                            this._orderedUnderlay = canvas.getContext('2d');
+                        }
+                        const ctx = this._orderedUnderlay, canvas = ctx.canvas;
+                        if (canvas.width !== this.canvas.width || canvas.height !== this.canvas.height) {
+                            canvas.width = this.canvas.width;
+                            canvas.height = this.canvas.height;
+                        } else ctx.clearRect(0, 0, canvas.width, canvas.height);
+                        return ctx;
+                    }
+
+                    orderedZoomSnapshot(width,height,dpr) {
+                        const previous = this._orderedZoomSnapshot;
+                        let overscan = this.scaleX < this.transformInitialState.scaleX || this.scaleY < this.transformInitialState.scaleY;
+                        if (previous && previous.width === width && previous.height === height && previous.dpr === dpr) {
+                            const sx = this.scaleX / previous.scaleX, sy = this.scaleY / previous.scaleY;
+                            const dx = this.offset.x - previous.x*sx, dy = this.offset.y - previous.y*sy;
+                            const covered = dx <= 0.001 && dy <= 0.001 &&
+                                dx + width*sx >= width-0.001 && dy + height*sy >= height-0.001;
+                            if (covered && Math.max(sx,sy) <= 2) return previous;
+                            overscan = !covered;
+                        }
+
+                        // Zooming out or moving the pinch centre exposes previously unseen
+                        // coordinates. Sample a wider view once so successive frames can reuse it.
+                        const scale = this.scale, offset = this.offset;
+                        const factor = overscan ? 0.75 : 1;
+                        try {
+                            this.scale = scale*factor;
+                            this.offset = {x:width/2 + (offset.x-width/2)*factor,
+                                           y:height/2 + (offset.y-height/2)*factor};
+                            const layers = this.drawOrderedScene2D(null,true);
+                            const canvas = this.offscreenCanvas, ctx = this.offscreenCtx;
+                            if (canvas.width !== this.canvas.width || canvas.height !== this.canvas.height) {
+                                canvas.width = this.canvas.width;
+                                canvas.height = this.canvas.height;
+                            } else ctx.clearRect(0,0,canvas.width,canvas.height);
+                            for (const layer of layers) ctx.drawImage(layer,0,0);
+                            return this._orderedZoomSnapshot = {width,height,dpr,scaleX:this.scaleX,scaleY:this.scaleY,
+                                x:this.offset.x,y:this.offset.y};
+                        } finally {
+                            this.scale = scale;
+                            this.offset = offset;
+                        }
+                    }
+
+                    drawOrderedScene2D(drawPackets=null, objectsOnly=false) {
+                        const gl=this.gl, top=this.glTop, overlay=this.axisCtx;
+                        let ctx = overlay;
                         const width=this.canvasContainer.clientWidth, height=this.canvasContainer.clientHeight;
                         if (!gl || !this.shaderProgramLines || width<=0 || height<=0) return;
                         const dpr=window.devicePixelRatio || 1;
                         if (this.canvas.width!==Math.max(1,Math.round(width*dpr)) || this.canvas.height!==Math.max(1,Math.round(height*dpr))) this.resizeCanvas();
+                        const preview = !objectsOnly && !drawPackets && this.performanceModeEnabled && this.isZooming &&
+                            this.isTransformingCache && !this.isInternalCapture && !this._exportingPlot &&
+                            this.globalPlayState === 0 && !this.isGlobalScriptRunning()
+                            ? this.orderedZoomSnapshot(width,height,dpr) : null;
+                        // Synchronous tessellation contains viewport-clipped samples and
+                        // screen-width strokes. A changed scale needs a new set of cells as
+                        // well as new curve vertices, even before the zoom gesture ends.
+                        if (drawPackets) this._syncOrderedView = null;
+                        else if (!preview) {
+                            const view = [width,height,this.scale,this.scaleX,this.scaleY,this.explicitPrecisionStep,this.implicitPrecisionStep];
+                            const previous = this._syncOrderedView;
+                            if (!previous || view.some((value,i) => value !== previous.key[i]) ||
+                                ((this.isZooming || this.isSmoothZoomingActive) && (previous.x !== this.offset.x || previous.y !== this.offset.y))) {
+                                if (this.entries.length) this.clearPlotData();
+                            }
+                            this._syncOrderedView = {key:view, x:this.offset.x, y:this.offset.y};
+                        }
                         this._drawingOrderedScene=true;
                         this._orderedImplicitPrepared=false;
                         this._measurementPointIndex=null;
-                        this._polygonGLFrame=(this._polygonGLFrame || 0)+1;
+                        if (!preview) this._polygonGLFrame=(this._polygonGLFrame || 0)+1;
                         try {
                             for(let i=0;i<this._maxVertexAttribs;i++) gl.disableVertexAttribArray(i);
                             gl.disable(gl.DEPTH_TEST);
                             gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
-                            ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
-                            if(!this.isCapturingForCache) {
-                                ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--canvas-bg-color').trim() || '#fff';
-                                ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
+                            if (!this._orderedLayersActive) {
+                                this.canvasContainer.classList.add('ordered-layers');
+                                this._orderedLayersActive = true;
                             }
-                            gl.clearColor(0,0,0,0); gl.stencilMask(0xff);
-                            gl.clear(gl.COLOR_BUFFER_BIT | (this._geometryStencilAvailable?gl.STENCIL_BUFFER_BIT:0));
-                            if (top) {
-                                top.viewport(0,0,top.drawingBufferWidth,top.drawingBufferHeight);
+                            overlay.clearRect(0, 0, overlay.canvas.width, overlay.canvas.height);
+                            const order = preview ? [] : this.getSceneDrawOrder();
+                            const capture = this.isCapturingForCache;
+                            const hasLivePen = !preview && !capture && top && (this.pen.segments.length || this.pen.fills.length ||
+                                (this.annotationState.isDrawing && this.annotationState.mode==='pen' && this.annotationState.currentDrawingPath.length>1));
+                            let lastMain = -1, lastGpu = hasLivePen ? order.length : -1;
+                            for (let i = order.length-1; i >= 0; i--) {
+                                const {kind,object} = order[i];
+                                if (kind === 'annotation' && object.type === 'pen') {
+                                    if (!capture && top && lastGpu < 0) lastGpu = i;
+                                    continue;
+                                }
+                                const drawsInMain = kind === 'annotation'
+                                    ? !capture && (object.type === 'text' || object.type === 'checkbox')
+                                    : ['function','geometry','point_list'].includes(object.type) &&
+                                        (object.type !== 'geometry' || object.isMeaningful) && this.isSceneEntryVisible(object);
+                                if (drawsInMain) {
+                                    lastMain = i;
+                                    if (lastGpu < 0) lastGpu = i;
+                                    break;
+                                }
+                            }
+                            // The preserved plot buffer can serve repeated overlay-only updates when the plot contains only the grid and axes.
+                            const blankGrid = this.gridStyle === 'hidden' && !this.showAxes;
+                            const gridKey = !objectsOnly && !capture && lastMain < 0 ? this.gridBufferKey(width,height,dpr,'ordered') : null;
+                            const reuseGrid = gridKey !== null && gridKey === this._gridBufferKey;
+                            this._gridBufferKey = null;
+                            if (!reuseGrid) {
+                                gl.clearColor(0,0,0,0); gl.stencilMask(0xff);
+                                gl.clear(gl.COLOR_BUFFER_BIT | (this._geometryStencilAvailable ? gl.STENCIL_BUFFER_BIT : 0));
+                            }
+                            if (top && !this._orderedPenIsClear) {
                                 top.clearColor(0,0,0,0); top.clear(top.COLOR_BUFFER_BIT);
+                                this._orderedPenIsClear = true;
                             }
                             const useMain=()=>{
                                 gl.useProgram(this.shaderProgramLines);
@@ -25272,30 +25570,84 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                 if ('scaleX' in this) gl.uniform2f(this.uniformLocations.viewScale,this.scaleX,this.scaleY);
                                 else gl.uniform1f(this.uniformLocations.viewScale,this.scale);
                             };
-                            // Keep GPU runs contiguous. A canvas copy happens only when
-                            // switching between GPU objects and Canvas2D objects.
-                            let pending=null;
-                            const flush=()=>{
-                                if (!pending) return;
-                                const source=pending==='main'?this.canvas:this.annoCanvas;
-                                const context=pending==='main'?gl:top;
-                                ctx.drawImage(source,0,0);
-                                context.clearColor(0,0,0,0); context.clear(context.COLOR_BUFFER_BIT);
-                                pending=null;
+                            // Native display order is underlay, plot, pen, overlay. Flatten only a
+                            // prefix whose next object would otherwise appear underneath it.
+                            let underlay = null, mainPending = reuseGrid && !blankGrid, penPending = false, position = -1;
+                            let abovePlot = false, overlayUsed = false;
+                            const flatten = (canStayAbovePlot=false) => {
+                                if (!underlay) {
+                                    underlay = this.prepareOrderedUnderlay();
+                                    // A 2D run between the last plot and a later pen can stay
+                                    // between those native layers without copying the plot.
+                                    abovePlot = canStayAbovePlot && !penPending;
+                                    underlay.canvas.classList.toggle('above-plot', abovePlot);
+                                    if (!abovePlot && !objectsOnly && !capture) {
+                                        underlay.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--canvas-bg-color').trim() || '#fff';
+                                        underlay.fillRect(0,0,underlay.canvas.width,underlay.canvas.height);
+                                    }
+                                }
+                                // The pen renderer has its own alpha blend factors. Before
+                                // flattening a pen, give it the same backdrop it had on screen.
+                                if (abovePlot && penPending) {
+                                    underlay.save();
+                                    underlay.globalCompositeOperation = 'destination-over';
+                                    if (mainPending) underlay.drawImage(this.canvas,0,0);
+                                    if (!objectsOnly && !capture) {
+                                        underlay.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--canvas-bg-color').trim() || '#fff';
+                                        underlay.fillRect(0,0,underlay.canvas.width,underlay.canvas.height);
+                                    }
+                                    underlay.restore();
+                                    abovePlot = false;
+                                    underlay.canvas.classList.remove('above-plot');
+                                    gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT);
+                                    mainPending = false;
+                                }
+                                if (mainPending && !abovePlot) {
+                                    underlay.drawImage(this.canvas,0,0);
+                                    gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT);
+                                    mainPending = false;
+                                }
+                                if (penPending) {
+                                    underlay.drawImage(this.annoCanvas,0,0);
+                                    top.clearColor(0,0,0,0); top.clear(top.COLOR_BUFFER_BIT);
+                                    penPending = false;
+                                    this._orderedPenIsClear = true;
+                                }
                             };
-                            const gpu=layer=>{ if(pending && pending!==layer) flush(); pending=layer; if(layer==='main')useMain(); };
-                            useMain();
-                            if (!this.isCapturingForCache) {
+                            const begin2D = () => {
+                                if (position < lastGpu) flatten(position >= lastMain);
+                                else overlayUsed = true;
+                                ctx = this.axisCtx = position < lastGpu ? underlay : overlay;
+                            };
+                            const gpu = layer => {
+                                ctx = this.axisCtx = overlay;
+                                if (layer === 'main') {
+                                    if (penPending) flatten();
+                                    mainPending = true;
+                                    useMain();
+                                } else {
+                                    penPending = true;
+                                    this._orderedPenIsClear = false;
+                                    top.viewport(0,0,top.drawingBufferWidth,top.drawingBufferHeight);
+                                }
+                            };
+                            let gridInMain = true;
+                            if (!objectsOnly && !capture && !reuseGrid) {
+                                useMain();
                                 this.drawGridGL(width,height); this.drawAxesGL(width,height);
-                                pending='main';
-                                if (!this.drawAxisNumbersGL(width,height)) { flush(); this.drawAxisNumbers(width,height); }
+                                mainPending = this.gridStyle !== 'hidden' || this.showAxes;
+                                if (!this.drawAxisNumbersGL(width,height)) {
+                                    gridInMain = false;
+                                    begin2D();
+                                    this.drawAxisNumbers(width,height);
+                                }
                             }
-                            if (!drawPackets) this.processImplicitBlocksOnGrid(width,height);
-                            this.polyeqRenderNames=new Set(this.entries.filter(e=>e.type==='geometry'&&e.geometryType==='polyeq'&&e.name).map(e=>e.name.toLowerCase()));
-                            const indices=drawPackets?null:new Map(this.entries.map((entry,index)=>[entry,index]));
+                            if (!preview && !drawPackets) this.processImplicitBlocksOnGrid(width,height);
+                            if (!preview) this.polyeqRenderNames=new Set(this.entries.filter(e=>e.type==='geometry'&&e.geometryType==='polyeq'&&e.name).map(e=>e.name.toLowerCase()));
                             const selectionKey=this.selectionState.selectedAnnotations.filter(a=>a.type==='pen').map(a=>a.creationOrder).join(',')+'@'+this.preferredColorValue;
                             if(this.annotationBatchSelectionKey!==selectionKey) {this.annotationBatchSelectionKey=selectionKey;this.annotationBatchesDirty=true;}
-                            for (const item of this.getSceneDrawOrder()) {
+                            for (position = 0; position < order.length; position++) {
+                                const item = order[position];
                                 const object=item.object;
                                 if (item.kind==='annotation') {
                                     if (this.isCapturingForCache) continue;
@@ -25305,14 +25657,14 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                     } else if (object.type==='checkbox') {
                                         gpu('main');
                                         if (!this.drawCheckboxAnnotationGL(object,width,height)) {
-                                            flush(); this._drawSafeFilteredAnnotations(['checkbox'],object);
+                                            begin2D(); this._drawSafeFilteredAnnotations(['checkbox'],object);
                                         }
                                     } else if (object.type==='text') {
                                         gpu('main');
                                         if (!this.drawTextAnnotationGL(object,width,height)) {
-                                            flush(); this._drawSafeFilteredAnnotations(['text'],object);
+                                            begin2D(); this._drawSafeFilteredAnnotations(['text'],object);
                                         } else if (this.annotations[this.selectedAnnotationIndex]===object) {
-                                            flush(); ctx.save(); ctx.scale(dpr,dpr);
+                                            begin2D(); ctx.save(); ctx.scale(dpr,dpr);
                                             if (this.currentUIMode==='statistics' && this.annotationBgFadeFactor>0) {
                                                 ctx.globalAlpha=1-.5*this.annotationBgFadeFactor;
                                                 ctx.filter=`grayscale(${this.annotationBgFadeFactor})`;
@@ -25320,7 +25672,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                             this.drawAnnotationSelectionBox(object); ctx.restore();
                                         }
                                     } else {
-                                        flush(); this._drawSafeFilteredAnnotations([object.type],object);
+                                        begin2D(); this._drawSafeFilteredAnnotations([object.type],object);
                                     }
                                     continue;
                                 }
@@ -25332,7 +25684,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                 const measurement=object.type==='geometry'&&['length','area','angle'].includes(object.geometryType);
                                 if (polygon) {
                                     gpu('main');
-                                    if(!this.drawPolygonGL(object)) {flush();this.drawPolygons2D(width,height,object);}
+                                    if(!this.drawPolygonGL(object)) {begin2D();this.drawPolygons2D(width,height,object);}
                                 }
                                 else {
                                     gpu('main');
@@ -25340,22 +25692,30 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                     else if(object.type==='geometry') this.plotSingleGeometryGL(object,width,height);
                                     else if(object.type==='point_list') this.plotPointListGL(object,width,height);
                                     else if(!object.compilationError) {
-                                        if (object.plotType==='implicit') this.drawImplicitGL(width,height,indices.get(object));
+                                        if (object.plotType==='implicit') this.drawImplicitGL(width,height,item.index);
                                         else if((object.plotType==='x'||object.plotType==='y')&&object.func) this.plotExplicitFunctionGL(object,width,height);
                                         else if(object.plotType==='parametric'&&object.funcX&&object.funcY) this.plotParametricFunctionGL(object,width,height);
                                     }
                                 }
                                 if (pointLabel && !this.drawGeometryPointLabelGL(object,width,height)) {
-                                    flush(); this.drawGeometryLabels(width,height,object);
+                                    begin2D(); this.drawGeometryLabels(width,height,object);
                                 }
-                                if (measurement && !this.drawMeasurementGL(object,width,height)) { flush(); this.drawMeasurements(width,height,object); }
+                                if (measurement && !this.drawMeasurementGL(object,width,height)) { begin2D(); this.drawMeasurements(width,height,object); }
                             }
-                            flush();
-                            if (!this.isCapturingForCache) {
-                                if(top && (this.pen.segments.length || this.pen.fills.length ||
-                                    (this.annotationState.isDrawing && this.annotationState.mode==='pen' && this.annotationState.currentDrawingPath.length>1))) {
-                                    gpu('pen'); this.drawPenStrokesGL(); this.plotPenAnnotationsGL(width,height,null,true); flush();
-                                }
+                            if (hasLivePen) {
+                                gpu('pen'); this.drawPenStrokesGL(); this.plotPenAnnotationsGL(width,height,null,true);
+                            }
+                            ctx = this.axisCtx = overlay;
+                            if (this._orderedUnderlay) this._orderedUnderlay.canvas.hidden = !underlay;
+                            if (gridInMain && (!underlay || abovePlot)) this._gridBufferKey = gridKey;
+                            if (preview) {
+                                const sx = this.scaleX/preview.scaleX, sy = this.scaleY/preview.scaleY;
+                                ctx.save();
+                                ctx.setTransform(sx,0,0,sy,(this.offset.x-preview.x*sx)*dpr,(this.offset.y-preview.y*sy)*dpr);
+                                ctx.drawImage(this.offscreenCanvas,0,0);
+                                ctx.restore();
+                            }
+                            if (!objectsOnly && !capture) {
                                 this.drawGeometryBuiltinHighlight(width,height);
                                 this.drawActiveTrajectory(); this.drawVariableCards(); this.drawStatistics2D();
                                 if(this.selectedAnnotationIndex!==-1 && this.annotations[this.selectedAnnotationIndex]?.type==='pen') {
@@ -25364,10 +25724,16 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                 this._drawSelectionUI(ctx,dpr); this.drawScreenshotUI();
                             }
                             this.annotationLayerDirty=false;
+                            if (objectsOnly) {
+                                return this.plotLayers().filter(layer =>
+                                    (layer !== this.canvas || mainPending) && (layer !== this.annoCanvas || penPending) &&
+                                    (layer !== this.axisCanvas || overlayUsed));
+                            }
                         } finally {
+                            this.axisCtx = overlay;
                             this._drawingOrderedScene=false;
                             this._measurementPointIndex=null;
-                            for(const [entry,record] of this._polygonGLCache || [])if(record.frame!==this._polygonGLFrame) {
+                            if (!preview) for(const [entry,record] of this._polygonGLCache || [])if(record.frame!==this._polygonGLFrame) {
                                 this.gl.deleteBuffer(record.fillBuffer);this.gl.deleteBuffer(record.strokeBuffer);this._polygonGLCache.delete(entry);
                             }
                         }
@@ -30226,6 +30592,12 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         if (this.geometryHitboxSlider)
                             this.geometryHitboxSlider.draw();
 
+                        if (this._sidebarTextDark !== this.isDarkModeActive) {
+                            this._sidebarTextDark = this.isDarkModeActive;
+                            for (const row of this._entryVirtual?.rows || []) {
+                                if (row.entry?.type === 'text') this.syncStyleParameterDisplay(row.entry);
+                            }
+                        }
                         this.updateEntryVariableValuesDisplay();
                         this.updateBdfzThemeControls();
                         this.requestDraw();
@@ -30501,7 +30873,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         if(!glT || !this.shaderProgramLinesTop || this.isTransformingCache || this.is3DMode || cssWidth<=0 || cssHeight<=0)return;
                         const selectionKey=this.selectionState.selectedAnnotations.filter(a=>a.type==='pen').map(a=>a.creationOrder).join(',')+'@'+this.preferredColorValue;
                         if(selectionKey!==this.annotationBatchSelectionKey){this.annotationBatchSelectionKey=selectionKey;this.annotationBatchesDirty=true;}
-                        const key=[cssWidth,cssHeight,this.annoCanvas.width,this.annoCanvas.height,this.offset.x,this.offset.y,this.scale,this.scaleX,this.scaleY,
+                        const key=!this.hasPenContent() ? 'empty' : [cssWidth,cssHeight,this.annoCanvas.width,this.annoCanvas.height,this.offset.x,this.offset.y,this.scale,this.scaleX,this.scaleY,
                             selectionKey,this.pen.segments.length,this.pen.fills.length,this.currentUIMode,this.is3DMode,this.isDarkModeActive,!this.is3DMode&&this.smartColorInversionEnabled,this.annotationBgFadeFactor].join('|');
                         if(!this.annotationLayerDirty && !this.annotationBatchesDirty && key===this.annotationLayerStateKey)return;
                         this.annotationLayerDirty=false;this.annotationLayerStateKey=key;
@@ -30509,7 +30881,8 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         this.drawPenStrokesGL();this.plotPenAnnotationsGL(cssWidth,cssHeight);
                     }
 
-                    requestDraw() {
+                    requestDraw(zoomOnly=false) {
+                        if (zoomOnly !== true) this._orderedZoomSnapshot = null;
                         this.updateGlowFallback();
                         this.needsRedraw = true;
                         if (!this.rafId) {
@@ -31025,6 +31398,8 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         // The on-screen phone viewport may be covered or suppressed by a sidebar.
                         const captureFull3D = forAi && this.is3DMode && this.isPhonePortraitMode();
                         const wasInternal = this.isInternalCapture;
+                        const wasExporting = this._exportingPlot;
+                        this._exportingPlot = true;
                         if (forAi) this.isInternalCapture = true;
                         try {
                             if (captureFull3D) this.draw3D(true);
@@ -31035,12 +31410,11 @@ ${(entry.labelMode || 'name') === 'label' ? `
                             combinedCanvas.height = this.canvas.height;
                             const ctx = combinedCanvas.getContext('2d');
 
-                            ctx.drawImage(this.canvas, 0, 0);
-                            ctx.drawImage(this.axisCanvas, 0, 0);
-                            if (!captureFull3D) ctx.drawImage(this.annoCanvas, 0, 0);
+                            this.paintPlotLayers(ctx, [0, 0], !captureFull3D);
                             return combinedCanvas.toDataURL('image/png');
                         } finally {
                             this.isInternalCapture = wasInternal;
+                            this._exportingPlot = wasExporting;
                             // Restore the display before the browser can present the capture viewport.
                             if (captureFull3D) this.draw();
                             else if (forAi) this.requestDraw();
@@ -31055,9 +31429,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         cropCanvas.height = h * dpr;
                         const cropCtx = cropCanvas.getContext('2d');
 
-                        cropCtx.drawImage(this.canvas, x * dpr, y * dpr, w * dpr, h * dpr, 0, 0, w * dpr, h * dpr);
-                        cropCtx.drawImage(this.axisCanvas, x * dpr, y * dpr, w * dpr, h * dpr, 0, 0, w * dpr, h * dpr);
-                        cropCtx.drawImage(this.annoCanvas, x * dpr, y * dpr, w * dpr, h * dpr, 0, 0, w * dpr, h * dpr);
+                        this.paintPlotLayers(cropCtx, [x*dpr,y*dpr,w*dpr,h*dpr,0,0,w*dpr,h*dpr]);
 
                         const dataURL = cropCanvas.toDataURL('image/png');
 
@@ -31815,12 +32187,17 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         const overlay = document.createElement('div');
                         overlay.className = 'cloud-upload-modal-overlay';
 
-                        overlay.innerHTML = '<div class="cloud-upload-modal">' + '<h3 style="text-align:left;margin:0 0 10px 0;"><img src="data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHdpZHRoPSIxMTMuMjYxNiIgaGVpZ2h0PSIxMTAuNjY3ODIiIHZpZXdCb3g9IjAsMCwxMTMuMjYxNiwxMTAuNjY3ODIiPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0xODMuMzY5MiwtMTI0LjY2NjA5KSI+PGcgc3Ryb2tlLW1pdGVybGltaXQ9IjEwIj48cGF0aCBkPSJNMTgzLjM2OTIsMjM1LjMzMzkxdi0xMTAuNjY3ODJoMTEzLjI2MTZ2MTEwLjY2NzgyeiIgZmlsbC1vcGFjaXR5PSIwLjA2Mjc1IiBmaWxsPSIjZmZmZmZmIiBzdHJva2U9Im5vbmUiIHN0cm9rZS13aWR0aD0iMCIgc3Ryb2tlLWxpbmVjYXA9ImJ1dHQiLz48cGF0aCBkPSJNMjA4LjQ1NTYsMjE2LjI4NzA2Yy0yLjgzMTY3LDAuMDEyMTYgLTUuNjMwNzcsLTAuNjAzOTkgLTguMTk1NTksLTEuODA0MDdjLTUuMTI0MywtMi4zNzEzOSAtOS4xNzc0MiwtNi41NzIxNSAtMTEuMzY0MDEsLTExLjc3Nzk5Yy0xLjExMTE3LC0yLjU5ODIyIC0xLjY4MTI4LC01LjM5NTYgLTEuNjc1NTgsLTguMjIxNDVjLTAuMDA5NzYsLTIuODY3NSAwLjQ5NjQsLTUuNzEzMzYgMS40OTQyOCwtOC40MDE2NGMwLjk1Nzg2LC0yLjYxMzYxIDIuMzgxMzMsLTUuMDMyMDYgNC4yMDE0MywtNy4xMzgxNmMxLjgxMDkxLC0yLjA4NDQxIDQuMDA3MTUsLTMuNzk5NjUgNi40NjgyLC01LjA1MTU5YzIuNTc4MDcsLTEuMzA2NDkgNS40MDk2LC0yLjAzNjIgOC4yOTgwMSwtMi4xMzg1bDEuNjQ5NzIsLTAuMDUxNzFjMC4zMTI5NCwtMy45ODMyOCAxLjM0MzMzLC03Ljg3NzIgMy4wNDE0NywtMTEuNDkzOTRjMS41NzYwNiwtMy4zMzY3NSAzLjc4MTAyLC02LjMzODEzIDYuNDk0MDUsLTguODM5NTljMi43MzMxOSwtMi40ODg1NSA1LjkyOTI1LC00LjQxNTA4IDkuNDA2MTUsLTUuNjY5ODVjMy43NjAwMiwtMS4zNTE1NCA3LjczMDQ4LC0yLjAyMzQgMTEuNzI1ODQsLTEuOTg0MTZjMy45OTc2MiwtMC4wMzk3NCA3Ljk2OTcsMC42NDExOSAxMS43MjU4NCwyLjAxMDEyYzMuNDcxLDEuMjY3NyA2LjY2NSwzLjE5Mjc1IDkuNDA3MTQsNS42Njk3NGMyLjcxNTk5LDIuNDg4NzcgNC45MjE2OCw1LjQ4MjM0IDYuNDk0MDUsOC44MTM3NGMxLjY5NzY5LDMuNjE2OTEgMi43MjgwOSw3LjUxMDczIDMuMDQxNTgsMTEuNDkzOTRoMC44MjQzMWMyLjg5MzI1LC0wLjAyMDcyIDUuNzU0NjcsMC42MDQ0MSA4LjM3NTY4LDEuODI5ODFjMi41NDg3MSwxLjE4NzA0IDQuODQxOTgsMi44NTg4MiA2Ljc1MTkyLDQuOTIyMTFjMS45MjI2NCwyLjA4NzA3IDMuNDUwNzIsNC41MDU2MSA0LjUxMDAxLDcuMTM4MTZjMi4xOTk1LDUuMzk0MTUgMi4xOTk1LDExLjQzNTA5IDAsMTYuODI5MjVjLTEuMDYzMjUsMi42MjI3NyAtMi41OTEwNyw1LjAzMjE1IC00LjUxMDAxLDcuMTEyMzFjLTEuOTAzNTMsMi4wNTk0NyAtNC4xODc1MSwzLjczMTIzIC02LjcyNjA2LDQuOTIzMWMtMi42MTEwOSwxLjIyNzY1IC01LjQ2NDYyLDEuODUzMDIgLTguMzQ5ODMsMS44Mjk5MnpNMjcxLjQ0MDM1LDIwOS42ODkzN2MyLjAyNDk2LDAuMDE1OCA0LjAyNjQ2LC0wLjQzNDAzIDUuODQ5OTQsLTEuMzE0NzRjMS43NjU0MSwtMC44NDczOSAzLjM0OTc2LC0yLjAyOTAzIDQuNjY1MzQsLTMuNDc5NTRjMS4zMjEwMiwtMS40Njg1NyAyLjM2ODI5LC0zLjE2MTkgMy4wOTIxOCwtNC45OTk3OGMwLjc1MTUxLC0xLjg2NzcgMS4xMzY1MSwtMy44NjI1OCAxLjEzMzk5LC01Ljg3NTc5YzAuMDE2NTksLTIuMTExNDggLTAuMzg2NDgsLTQuMjA1MjIgLTEuMTg1ODEsLTYuMTU5NjJjLTAuNzYwNSwtMS44NjAxOSAtMS44NzE1MywtMy41NTY4NCAtMy4yNzI2LC00Ljk5NzU3Yy0xLjQwMjAyLC0xLjQzMzIgLTMuMDc1NzEsLTIuNTcyNDkgLTQuOTIzMjEsLTMuMzUxMjdjLTEuOTQwMzYsLTAuODE3MSAtNC4wMjcyNCwtMS4yMjkwNCAtNi4xMzI1NSwtMS4yMTA1NmMtMS42NDIxNSwwLjA1NTMzIC0zLjIzODMsLTAuNTQ3OTQgLTQuNDMzMzMsLTEuNjc1NThjLTEuMTc4MzcsLTEuMTM0MTUgLTEuOTQwNzUsLTIuNjMxODkgLTIuMTY0MzUsLTQuMjUyMDNjLTAuMTcyNzIsLTEuMjM3NCAtMC4zNzA1MywtMi40NDAwNCAtMC41OTM0LC0zLjYwNzkyYy0wLjczODk4LC0zLjY1NzMgLTIuMzA4MTksLTcuMDk1OTkgLTQuNTg2NTcsLTEwLjA1MDgxYy0xLjQ1NzM0LC0xLjgyMDY1IC0zLjE5NzQ3LC0zLjM5NTU4IC01LjE1NDAxLC00LjY2NDY4Yy0xLjk2OTc4LC0xLjI2NjIzIC00LjEyNjc4LC0yLjIxNDE5IC02LjM5MTYzLC0yLjgwOTAyYy00LjgxODQsLTEuMjM3MjUgLTkuODcxMjUsLTEuMjM3MjUgLTE0LjY4OTY0LDBjLTIuMjYxMTMsMC41OTI5NCAtNC40MTcwOCwxLjUzMTcgLTYuMzkxNTIsMi43ODMwNWMtMS45NjAxNiwxLjI1NDAxIC0zLjcwMTMyLDIuODIxMDkgLTUuMTU0MTIsNC42Mzg4M2MtMi4yNzc4MiwyLjk1NTI5IC0zLjg0NzI1LDYuMzkzNzYgLTQuNTg3NTcsMTAuMDUwODFjLTAuMjIzNCwxLjE2ODQ2IC0wLjQyMDg2LDIuMzg4MzggLTAuNTkyNDEsMy42NTk3M2MtMC4xMzE2NCwxLjc2NTQ0IC0xLjAwMTY4LDMuMzkzNTEgLTIuMzk2MjYsNC40ODQwNGMtMS40NDI3OSwwLjk5ODgxIC0zLjE2OTUxLDEuNTA1MSAtNC45MjMyMSwxLjQ0MzU2Yy0yLjAyNDk3LC0wLjAxNTg5IC00LjAyNjQ5LDAuNDMzOTQgLTUuODQ5OTQsMS4zMTQ3NGMtMS43NzQ4NSwwLjg1NDU1IC0zLjM2NzUxLDIuMDQ0NTcgLTQuNjkwMDksMy41MDQzOWMtMS4zMzE4OSwxLjQ3NTAxIC0yLjM4ODA0LDMuMTc3MjQgLTMuMTE4MTUsNS4wMjU2M2MtMS41MTE4NCwzLjc3MTM2IC0xLjUxMTg0LDcuOTgwMzMgMCwxMS43NTE2OWMwLjcyMzA0LDEuODM4MzIgMS43NzA0NSwzLjUzMTgxIDMuMDkyMjksNC45OTk3OGMxLjMxNDksMS40NTA3MyAyLjg5ODkxLDIuNjMyNDQgNC42NjQxMywzLjQ3OTU0YzEuODIzODUsMC44ODA3OSAzLjgyNTcyLDEuMzMwNjIgNS44NTEwNCwxLjMxNDc0eiIgZmlsbD0iIzAwMDAwMCIgc3Ryb2tlPSJub25lIiBzdHJva2Utd2lkdGg9IjEiIHN0cm9rZS1saW5lY2FwPSJidXR0Ii8+PHBhdGggZD0iTTIyMC44NDU0NSwxNTMuNjQyYzIxLjQ2NzExLDUuMjExMDQgMzcuNDA3MDgsMjQuNTU3ODggMzcuNDA3MDgsNDcuNjI3N2MwLDQuNjkzNyAtMC42NTk4Myw5LjIzMzI5IC0xLjg5MTc4LDEzLjUzMTA4IiBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS13aWR0aD0iNyIgc3Ryb2tlLWxpbmVjYXA9ImJ1dHQiLz48cGF0aCBkPSJNMjU1LjQxNzkzLDE1NS4xODc2bC0zNC42MjI1OCw0Ny4wNjYwNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjciIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yMjEuMTA3MjcsMjAzLjEwMTQxbDYyLjM4MzAzLC0wLjM2NTQyIiBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS13aWR0aD0iNyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9nPjwvZz48L3N2Zz48IS0tcm90YXRpb25DZW50ZXI6NTYuNjMwNzk5OTk5OTk5OTk0OjU1LjMzMzkxMDAwMDAwMDEyLS0+" style="width:24px;height:24px;vertical-align:middle;margin-right:6px;">上传至ArchCloud</h3>' + '<div class="cloud-upload-modal-notice" id="cloud-upload-notice" style="text-align:left;">开启私密访问后，存档不出现在社区列表或名称搜索中；任何人（包括未登录用户）均可通过分享链接或完整、精确匹配的流水号访问。</div>' + '<div id="cloud-usage-warn" style="display:none;color:#f85149;font-size:12px;font-weight:600;margin:0 0 10px;text-align:left;">云盘剩余空间不足，请注意清理</div>' + '<div class="cloud-upload-modal-row">' + '<label for="cloud-private-toggle"><img src="data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHdpZHRoPSIxMTMuMjYxNiIgaGVpZ2h0PSIxMTAuNjY3ODIiIHZpZXdCb3g9IjAsMCwxMTMuMjYxNiwxMTAuNjY3ODIiPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0xODMuMzY5MiwtMTI0LjY2NjA5KSI+PGcgc3Ryb2tlLW1pdGVybGltaXQ9IjEwIj48cGF0aCBkPSJNMTgzLjM2OTIsMjM1LjMzMzkxdi0xMTAuNjY3ODJoMTEzLjI2MTZ2MTEwLjY2NzgyeiIgZmlsbC1vcGFjaXR5PSIwLjA2Mjc1IiBmaWxsPSIjZmZmZmZmIiBzdHJva2U9Im5vbmUiIHN0cm9rZS13aWR0aD0iMCIvPjxwYXRoIGQ9Ik0yMzQuMDMwOTcsMjAwLjkwMDR2MjMuODg1OGMtMC4wMjI0MywxLjYzOTY3IC0xLjM0NjIzLDIuOTYzNDIgLTIuOTg1OSwyLjk4NThoLTI5Ljg1NzRjLTEuNjM5ODMsLTAuMDIxOTYgLTIuOTYzODQsLTEuMzQ1OTcgLTIuOTg1OCwtMi45ODU4di0yMy44ODU4Yy0wLjAzMTM1LC0wLjU2NDAxIDAuMTA2NzMsLTEuMTI0NSAwLjM5NjUsLTEuNjA5NGMwLjI1NjY3LC0wLjM4MjAxIDAuNjExMDcsLTAuNjg4MjEgMS4wMjYzLC0wLjg4NjdjMC40NDkxNiwtMC4yMDk4MSAwLjkyOTk2LC0wLjM0Mzc5IDEuNDIyOSwtMC4zOTY1YzAuNTI2NTMsLTAuMDYxOTYgMS4wNTYyNCwtMC4wOTMwOCAxLjU4NjQsLTAuMDkzMmgxLjU0di01Ljk3MTdjLTAuMDA5MzIsLTEuNjAyMjQgMC4zMDgwMSwtMy4xODk1OCAwLjkzMjYsLTQuNjY1MWMxLjg1ODQ1LC00LjQzNzQzIDYuMTk5MTEsLTcuMzI1NDkgMTEuMDEsLTcuMzI1NDljNC44MTA4OSwwIDkuMTUxNTUsMi44ODgwNiAxMS4wMSw3LjMyNTQ5YzAuNjI0NzUsMS40NzU0OSAwLjk0MjI1LDMuMDYyODIgMC45MzMxLDQuNjY1MXY1Ljk3MTdoMS41ODU5YzAuNTMwMiwwLjAwMDE2IDEuMDU5OTMsMC4wMzEyOCAxLjU4NjUsMC4wOTMyYzAuNDkyODgsMC4wNTI4NSAwLjk3MzYzLDAuMTg2ODIgMS40MjI4LDAuMzk2NWMwLjQxNTgxLDAuMTk5MTUgMC43NjQzOSwwLjUxNTQ0IDEuMDAyOSwwLjkxYzAuMjY4NDgsMC40ODQwOSAwLjM5NzY2LDEuMDMzMDggMC4zNzMyLDEuNTg2MXpNMjgxLjgwMjQ3LDE2OC44MDM3djQ3LjI1ODhjMC4wMDM2OCwxLjUzNjMzIC0wLjMyMjM1LDMuMDU1NTcgLTAuOTU2MSw0LjQ1NTFjLTEuMjQ5OTgsMi44MDQ4MSAtMy40OTMzOSw1LjA0ODA1IC02LjI5ODMsNi4yOTc4Yy0xLjM5OTMxLDAuNjM0NDkgLTIuOTE4NjcsMC45NjA3MyAtNC40NTUxLDAuOTU2NmgtMzAuMDkwOHYtNS45NzE3aDI5Ljg1NzRjMC44MDE0LDAuMDA3NzUgMS41OTU2NywtMC4xNTEwNCAyLjMzMjUsLTAuNDY2M2MxLjQyMzQyLC0wLjYxNDA5IDIuNTU4MzEsLTEuNzQ4OTggMy4xNzI0LC0zLjE3MjRjMC4zMTUyNCwtMC43MzY4NSAwLjQ3NDE5LC0xLjUzMTA4IDAuNDY2OCwtMi4zMzI1di00Ny4zOTg5Yy0wLjAwMDQ4LC0wLjEyNTgxIC0wLjAxNjIzLC0wLjI1MTA5IC0wLjA0NjksLTAuMzczMWgtMTguMTAxMWMtMS41Njk1LDAuMDEwMjkgLTMuMTIyMTMsLTAuMzI0MDQgLTQuNTQ4MywtMC45Nzk0Yy0xLjM4NzY5LC0wLjYzMzM1IC0yLjY0NTQyLC0xLjUxOTM2IC0zLjcwOSwtMi42MTI4Yy0xLjA2NjQ2LC0xLjEwMTY1IC0xLjkyMDQ0LC0yLjM5MDY3IC0yLjUxOSwtMy44MDIzYy0wLjYyMDI4LC0xLjQzNTg3IC0wLjkzNzk2LC0yLjk4NDE4IC0wLjkzMzIsLTQuNTQ4M3YtMTcuODY3N2MtMC4xMjIxNSwtMC4wMzA2OCAtMC4yNDc1NiwtMC4wNDY0MiAtMC4zNzM1LC0wLjA0NjloLTIzLjUxMjdjLTAuODAxNDEsLTAuMDA3MzMgLTEuNTk1NjMsMC4xNTE2MSAtMi4zMzI1LDAuNDY2OGMtMS40MjI5OCwwLjYxNDQ4IC0yLjU1NzY5LDEuNzQ5MDIgLTMuMTcyNCwzLjE3MTljLTAuMzE1MjUsMC43MzcgLTAuNDc0MDQsMS41MzE0NCAtMC40NjYzLDIuMzMzdjI5Ljg1NzRjLTIuMDM1NiwtMC4wMTM3IC00LjA1NzQ5LDAuMzMzODEgLTUuOTcxNywxLjAyNjR2LTMxLjExNzJjLTAuMDAzODksLTEuNTM2NDEgMC4zMjIzNCwtMy4wNTU3MiAwLjk1NjYsLTQuNDU1MWMxLjI0OTc1LC0yLjgwNDkxIDMuNDkyOTksLTUuMDQ4MzIgNi4yOTc4LC02LjI5ODNjMS4zOTk1OSwtMC42MzQxOCAyLjkxOTA0LC0wLjk2MDQgNC40NTU2LC0wLjk1NjZoMjMuMzcyNmMzLjE2NzMyLDAuMDAwMTIgNi4yMDQ3OSwxLjI1ODg1IDguNDQzOCwzLjQ5OTFsMjQuNjMyOCwyNC42MzIzYzIuMjQwNSwyLjIzOTAxIDMuNDk5MSw1LjI3NjggMy40OTg2LDguNDQ0M3pNMjEwLjE0NDY3LDE5Ny45MTQ2aDExLjk0Mjl2LTUuOTcxN2MwLjAwNzUxLC0wLjgwMTM4IC0wLjE1MTI3LC0xLjU5NTYgLTAuNDY2MywtMi4zMzI1Yy0wLjYxNDg4LC0xLjQyMjg4IC0xLjc0OTUyLC0yLjU1NzUyIC0zLjE3MjQsLTMuMTcyNGMtMS40OTI4NSwtMC42MjE3MyAtMy4xNzIxNSwtMC42MjE3MyAtNC42NjUsMGMtMS40MjMxLDAuNjE0NTYgLTIuNTU3ODQsMS43NDkzIC0zLjE3MjQsMy4xNzI0Yy0wLjMxNTYyLDAuNzM2NzMgLTAuNDc0NTgsMS41MzEwNSAtMC40NjY4LDIuMzMyNXpNMjIyLjA4NzU3LDIxMi44NDMzYzAuMDAyOTIsLTAuNzkzMzcgLTAuMTU1NzMsLTEuNTc5MDMgLTAuNDY2MywtMi4zMDkxYy0wLjYwMzk1LC0xLjQ0MzgxIC0xLjc1MTk5LC0yLjU5MTg1IC0zLjE5NTgsLTMuMTk1OGMtMS40ODQ2LC0wLjYyMjQxIC0zLjE1NywtMC42MjI0MSAtNC42NDE2LDBjLTEuNDIzMzYsMC42MTQxNyAtMi41NTgyMywxLjc0OTA0IC0zLjE3MjQsMy4xNzI0Yy0wLjMxNTY3LDAuNzM2NzIgLTAuNDc0NjQsMS41MzEwNCAtMC40NjY4LDIuMzMyNWMtMC4wMTM3MSwxLjU4Nzk2IDAuNjExMDQsMy4xMTQ4NiAxLjczMzk0LDQuMjM3NzZjMS4xMjI5LDEuMTIyOSAyLjY0OTgsMS43NDc2NSA0LjIzNzc2LDEuNzMzOTRjMC44MDE0NiwwLjAwNzg0IDEuNTk1NzgsLTAuMTUxMTMgMi4zMzI1LC0wLjQ2NjhjMS40MjMxLC0wLjYxNDU2IDIuNTU3ODQsLTEuNzQ5MyAzLjE3MjQsLTMuMTcyNGMwLjMxNTE3LC0wLjczNjg2IDAuNDczOTUsLTEuNTMxMTEgMC40NjYzLC0yLjMzMjV6TTI1MS45NDQ5NywxNTYuMTE0M2MtMC4wMTM5NiwxLjU4Nzk5IDAuNjEwNzMsMy4xMTQ5OCAxLjczMzcsNC4yMzc4NmMxLjEyMjk3LDEuMTIyODcgMi42NTAwMiwxLjc0NzQ0IDQuMjM4LDEuNzMzMzRoMTMuNzE1OGwtMTkuNjg3NSwtMTkuNjg3eiIgZmlsbD0iIzAwMDAwMCIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjIiLz48L2c+PC9nPjwvc3ZnPjwhLS1yb3RhdGlvbkNlbnRlcjo1Ni42MzA3OTk5OTk5OTk5OTQ6NTUuMzMzOTA5OTk5OTk5OTc1LS0+" style="width:20px;height:20px;vertical-align:middle;margin-right:4px;"><span id="cloud-private-text">私密访问</span></label>' + '<label class="cloud-toggle-container">' + '<input type="checkbox" id="cloud-private-toggle">' + '<span class="cloud-toggle">' + '<span class="cloud-toggle-track"></span>' + '<span class="cloud-toggle-handle"></span>' + '</span>' + '</label>' + '</div>' + '<div id="cloud-contest-area" style="display:none;margin:2px 0 8px;text-align:left;"></div>' + '<div class="cloud-upload-modal-actions">' + '<button class="checkbox-modal-btn checkbox-cancel" id="cloud-upload-cancel">退出</button>' + '<button class="checkbox-modal-btn checkbox-confirm" id="cloud-upload-confirm">发布</button>' + '</div>' + '</div>';
+                        overlay.innerHTML = '<div class="cloud-upload-modal">' + '<h3 style="text-align:left;margin:0 0 10px 0;"><img src="data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHdpZHRoPSIxMTMuMjYxNiIgaGVpZ2h0PSIxMTAuNjY3ODIiIHZpZXdCb3g9IjAsMCwxMTMuMjYxNiwxMTAuNjY3ODIiPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0xODMuMzY5MiwtMTI0LjY2NjA5KSI+PGcgc3Ryb2tlLW1pdGVybGltaXQ9IjEwIj48cGF0aCBkPSJNMTgzLjM2OTIsMjM1LjMzMzkxdi0xMTAuNjY3ODJoMTEzLjI2MTZ2MTEwLjY2NzgyeiIgZmlsbC1vcGFjaXR5PSIwLjA2Mjc1IiBmaWxsPSIjZmZmZmZmIiBzdHJva2U9Im5vbmUiIHN0cm9rZS13aWR0aD0iMCIgc3Ryb2tlLWxpbmVjYXA9ImJ1dHQiLz48cGF0aCBkPSJNMjA4LjQ1NTYsMjE2LjI4NzA2Yy0yLjgzMTY3LDAuMDEyMTYgLTUuNjMwNzcsLTAuNjAzOTkgLTguMTk1NTksLTEuODA0MDdjLTUuMTI0MywtMi4zNzEzOSAtOS4xNzc0MiwtNi41NzIxNSAtMTEuMzY0MDEsLTExLjc3Nzk5Yy0xLjExMTE3LC0yLjU5ODIyIC0xLjY4MTI4LC01LjM5NTYgLTEuNjc1NTgsLTguMjIxNDVjLTAuMDA5NzYsLTIuODY3NSAwLjQ5NjQsLTUuNzEzMzYgMS40OTQyOCwtOC40MDE2NGMwLjk1Nzg2LC0yLjYxMzYxIDIuMzgxMzMsLTUuMDMyMDYgNC4yMDE0MywtNy4xMzgxNmMxLjgxMDkxLC0yLjA4NDQxIDQuMDA3MTUsLTMuNzk5NjUgNi40NjgyLC01LjA1MTU5YzIuNTc4MDcsLTEuMzA2NDkgNS40MDk2LC0yLjAzNjIgOC4yOTgwMSwtMi4xMzg1bDEuNjQ5NzIsLTAuMDUxNzFjMC4zMTI5NCwtMy45ODMyOCAxLjM0MzMzLC03Ljg3NzIgMy4wNDE0NywtMTEuNDkzOTRjMS41NzYwNiwtMy4zMzY3NSAzLjc4MTAyLC02LjMzODEzIDYuNDk0MDUsLTguODM5NTljMi43MzMxOSwtMi40ODg1NSA1LjkyOTI1LC00LjQxNTA4IDkuNDA2MTUsLTUuNjY5ODVjMy43NjAwMiwtMS4zNTE1NCA3LjczMDQ4LC0yLjAyMzQgMTEuNzI1ODQsLTEuOTg0MTZjMy45OTc2MiwtMC4wMzk3NCA3Ljk2OTcsMC42NDExOSAxMS43MjU4NCwyLjAxMDEyYzMuNDcxLDEuMjY3NyA2LjY2NSwzLjE5Mjc1IDkuNDA3MTQsNS42Njk3NGMyLjcxNTk5LDIuNDg4NzcgNC45MjE2OCw1LjQ4MjM0IDYuNDk0MDUsOC44MTM3NGMxLjY5NzY5LDMuNjE2OTEgMi43MjgwOSw3LjUxMDczIDMuMDQxNTgsMTEuNDkzOTRoMC44MjQzMWMyLjg5MzI1LC0wLjAyMDcyIDUuNzU0NjcsMC42MDQ0MSA4LjM3NTY4LDEuODI5ODFjMi41NDg3MSwxLjE4NzA0IDQuODQxOTgsMi44NTg4MiA2Ljc1MTkyLDQuOTIyMTFjMS45MjI2NCwyLjA4NzA3IDMuNDUwNzIsNC41MDU2MSA0LjUxMDAxLDcuMTM4MTZjMi4xOTk1LDUuMzk0MTUgMi4xOTk1LDExLjQzNTA5IDAsMTYuODI5MjVjLTEuMDYzMjUsMi42MjI3NyAtMi41OTEwNyw1LjAzMjE1IC00LjUxMDAxLDcuMTEyMzFjLTEuOTAzNTMsMi4wNTk0NyAtNC4xODc1MSwzLjczMTIzIC02LjcyNjA2LDQuOTIzMWMtMi42MTEwOSwxLjIyNzY1IC01LjQ2NDYyLDEuODUzMDIgLTguMzQ5ODMsMS44Mjk5MnpNMjcxLjQ0MDM1LDIwOS42ODkzN2MyLjAyNDk2LDAuMDE1OCA0LjAyNjQ2LC0wLjQzNDAzIDUuODQ5OTQsLTEuMzE0NzRjMS43NjU0MSwtMC44NDczOSAzLjM0OTc2LC0yLjAyOTAzIDQuNjY1MzQsLTMuNDc5NTRjMS4zMjEwMiwtMS40Njg1NyAyLjM2ODI5LC0zLjE2MTkgMy4wOTIxOCwtNC45OTk3OGMwLjc1MTUxLC0xLjg2NzcgMS4xMzY1MSwtMy44NjI1OCAxLjEzMzk5LC01Ljg3NTc5YzAuMDE2NTksLTIuMTExNDggLTAuMzg2NDgsLTQuMjA1MjIgLTEuMTg1ODEsLTYuMTU5NjJjLTAuNzYwNSwtMS44NjAxOSAtMS44NzE1MywtMy41NTY4NCAtMy4yNzI2LC00Ljk5NzU3Yy0xLjQwMjAyLC0xLjQzMzIgLTMuMDc1NzEsLTIuNTcyNDkgLTQuOTIzMjEsLTMuMzUxMjdjLTEuOTQwMzYsLTAuODE3MSAtNC4wMjcyNCwtMS4yMjkwNCAtNi4xMzI1NSwtMS4yMTA1NmMtMS42NDIxNSwwLjA1NTMzIC0zLjIzODMsLTAuNTQ3OTQgLTQuNDMzMzMsLTEuNjc1NThjLTEuMTc4MzcsLTEuMTM0MTUgLTEuOTQwNzUsLTIuNjMxODkgLTIuMTY0MzUsLTQuMjUyMDNjLTAuMTcyNzIsLTEuMjM3NCAtMC4zNzA1MywtMi40NDAwNCAtMC41OTM0LC0zLjYwNzkyYy0wLjczODk4LC0zLjY1NzMgLTIuMzA4MTksLTcuMDk1OTkgLTQuNTg2NTcsLTEwLjA1MDgxYy0xLjQ1NzM0LC0xLjgyMDY1IC0zLjE5NzQ3LC0zLjM5NTU4IC01LjE1NDAxLC00LjY2NDY4Yy0xLjk2OTc4LC0xLjI2NjIzIC00LjEyNjc4LC0yLjIxNDE5IC02LjM5MTYzLC0yLjgwOTAyYy00LjgxODQsLTEuMjM3MjUgLTkuODcxMjUsLTEuMjM3MjUgLTE0LjY4OTY0LDBjLTIuMjYxMTMsMC41OTI5NCAtNC40MTcwOCwxLjUzMTcgLTYuMzkxNTIsMi43ODMwNWMtMS45NjAxNiwxLjI1NDAxIC0zLjcwMTMyLDIuODIxMDkgLTUuMTU0MTIsNC42Mzg4M2MtMi4yNzc4MiwyLjk1NTI5IC0zLjg0NzI1LDYuMzkzNzYgLTQuNTg3NTcsMTAuMDUwODFjLTAuMjIzNCwxLjE2ODQ2IC0wLjQyMDg2LDIuMzg4MzggLTAuNTkyNDEsMy42NTk3M2MtMC4xMzE2NCwxLjc2NTQ0IC0xLjAwMTY4LDMuMzkzNTEgLTIuMzk2MjYsNC40ODQwNGMtMS40NDI3OSwwLjk5ODgxIC0zLjE2OTUxLDEuNTA1MSAtNC45MjMyMSwxLjQ0MzU2Yy0yLjAyNDk3LC0wLjAxNTg5IC00LjAyNjQ5LDAuNDMzOTQgLTUuODQ5OTQsMS4zMTQ3NGMtMS43NzQ4NSwwLjg1NDU1IC0zLjM2NzUxLDIuMDQ0NTcgLTQuNjkwMDksMy41MDQzOWMtMS4zMzE4OSwxLjQ3NTAxIC0yLjM4ODA0LDMuMTc3MjQgLTMuMTE4MTUsNS4wMjU2M2MtMS41MTE4NCwzLjc3MTM2IC0xLjUxMTg0LDcuOTgwMzMgMCwxMS43NTE2OWMwLjcyMzA0LDEuODM4MzIgMS43NzA0NSwzLjUzMTgxIDMuMDkyMjksNC45OTk3OGMxLjMxNDksMS40NTA3MyAyLjg5ODkxLDIuNjMyNDQgNC42NjQxMywzLjQ3OTU0YzEuODIzODUsMC44ODA3OSAzLjgyNTcyLDEuMzMwNjIgNS44NTEwNCwxLjMxNDc0eiIgZmlsbD0iIzAwMDAwMCIgc3Ryb2tlPSJub25lIiBzdHJva2Utd2lkdGg9IjEiIHN0cm9rZS1saW5lY2FwPSJidXR0Ii8+PHBhdGggZD0iTTIyMC44NDU0NSwxNTMuNjQyYzIxLjQ2NzExLDUuMjExMDQgMzcuNDA3MDgsMjQuNTU3ODggMzcuNDA3MDgsNDcuNjI3N2MwLDQuNjkzNyAtMC42NTk4Myw5LjIzMzI5IC0xLjg5MTc4LDEzLjUzMTA4IiBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS13aWR0aD0iNyIgc3Ryb2tlLWxpbmVjYXA9ImJ1dHQiLz48cGF0aCBkPSJNMjU1LjQxNzkzLDE1NS4xODc2bC0zNC42MjI1OCw0Ny4wNjYwNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjciIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yMjEuMTA3MjcsMjAzLjEwMTQxbDYyLjM4MzAzLC0wLjM2NTQyIiBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS13aWR0aD0iNyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9nPjwvZz48L3N2Zz48IS0tcm90YXRpb25DZW50ZXI6NTYuNjMwNzk5OTk5OTk5OTk0OjU1LjMzMzkxMDAwMDAwMDEyLS0+" style="width:24px;height:24px;vertical-align:middle;margin-right:6px;">上传至ArchCloud</h3>' +
+                            '<div class="cloud-upload-fields"><div class="cloud-upload-details">' +
+                            '<div class="cloud-upload-modal-notice" id="cloud-upload-notice" style="text-align:left;">开启私密访问后，存档不出现在社区列表或名称搜索中；任何人（包括未登录用户）均可通过分享链接或完整、精确匹配的流水号访问。</div>' +
+                            '<div id="cloud-usage-warn" style="display:none;color:#f85149;font-size:12px;font-weight:600;margin:0 0 10px;text-align:left;">云盘剩余空间不足，请注意清理</div>' +
+                            '<div class="cloud-upload-modal-row">' + '<label for="cloud-private-toggle"><img src="data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHdpZHRoPSIxMTMuMjYxNiIgaGVpZ2h0PSIxMTAuNjY3ODIiIHZpZXdCb3g9IjAsMCwxMTMuMjYxNiwxMTAuNjY3ODIiPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0xODMuMzY5MiwtMTI0LjY2NjA5KSI+PGcgc3Ryb2tlLW1pdGVybGltaXQ9IjEwIj48cGF0aCBkPSJNMTgzLjM2OTIsMjM1LjMzMzkxdi0xMTAuNjY3ODJoMTEzLjI2MTZ2MTEwLjY2NzgyeiIgZmlsbC1vcGFjaXR5PSIwLjA2Mjc1IiBmaWxsPSIjZmZmZmZmIiBzdHJva2U9Im5vbmUiIHN0cm9rZS13aWR0aD0iMCIvPjxwYXRoIGQ9Ik0yMzQuMDMwOTcsMjAwLjkwMDR2MjMuODg1OGMtMC4wMjI0MywxLjYzOTY3IC0xLjM0NjIzLDIuOTYzNDIgLTIuOTg1OSwyLjk4NThoLTI5Ljg1NzRjLTEuNjM5ODMsLTAuMDIxOTYgLTIuOTYzODQsLTEuMzQ1OTcgLTIuOTg1OCwtMi45ODU4di0yMy44ODU4Yy0wLjAzMTM1LC0wLjU2NDAxIDAuMTA2NzMsLTEuMTI0NSAwLjM5NjUsLTEuNjA5NGMwLjI1NjY3LC0wLjM4MjAxIDAuNjExMDcsLTAuNjg4MjEgMS4wMjYzLC0wLjg4NjdjMC40NDkxNiwtMC4yMDk4MSAwLjkyOTk2LC0wLjM0Mzc5IDEuNDIyOSwtMC4zOTY1YzAuNTI2NTMsLTAuMDYxOTYgMS4wNTYyNCwtMC4wOTMwOCAxLjU4NjQsLTAuMDkzMmgxLjU0di01Ljk3MTdjLTAuMDA5MzIsLTEuNjAyMjQgMC4zMDgwMSwtMy4xODk1OCAwLjkzMjYsLTQuNjY1MWMxLjg1ODQ1LC00LjQzNzQzIDYuMTk5MTEsLTcuMzI1NDkgMTEuMDEsLTcuMzI1NDljNC44MTA4OSwwIDkuMTUxNTUsMi44ODgwNiAxMS4wMSw3LjMyNTQ5YzAuNjI0NzUsMS40NzU0OSAwLjk0MjI1LDMuMDYyODIgMC45MzMxLDQuNjY1MXY1Ljk3MTdoMS41ODU5YzAuNTMwMiwwLjAwMDE2IDEuMDU5OTMsMC4wMzEyOCAxLjU4NjUsMC4wOTMyYzAuNDkyODgsMC4wNTI4NSAwLjk3MzYzLDAuMTg2ODIgMS40MjI4LDAuMzk2NWMwLjQxNTgxLDAuMTk5MTUgMC43NjQzOSwwLjUxNTQ0IDEuMDAyOSwwLjkxYzAuMjY4NDgsMC40ODQwOSAwLjM5NzY2LDEuMDMzMDggMC4zNzMyLDEuNTg2MXpNMjgxLjgwMjQ3LDE2OC44MDM3djQ3LjI1ODhjMC4wMDM2OCwxLjUzNjMzIC0wLjMyMjM1LDMuMDU1NTcgLTAuOTU2MSw0LjQ1NTFjLTEuMjQ5OTgsMi44MDQ4MSAtMy40OTMzOSw1LjA0ODA1IC02LjI5ODMsNi4yOTc4Yy0xLjM5OTMxLDAuNjM0NDkgLTIuOTE4NjcsMC45NjA3MyAtNC40NTUxLDAuOTU2NmgtMzAuMDkwOHYtNS45NzE3aDI5Ljg1NzRjMC44MDE0LDAuMDA3NzUgMS41OTU2NywtMC4xNTEwNCAyLjMzMjUsLTAuNDY2M2MxLjQyMzQyLC0wLjYxNDA5IDIuNTU4MzEsLTEuNzQ4OTggMy4xNzI0LC0zLjE3MjRjMC4zMTUyNCwtMC43MzY4NSAwLjQ3NDE5LC0xLjUzMTA4IDAuNDY2OCwtMi4zMzI1di00Ny4zOTg5Yy0wLjAwMDQ4LC0wLjEyNTgxIC0wLjAxNjIzLC0wLjI1MTA5IC0wLjA0NjksLTAuMzczMWgtMTguMTAxMWMtMS41Njk1LDAuMDEwMjkgLTMuMTIyMTMsLTAuMzI0MDQgLTQuNTQ4MywtMC45Nzk0Yy0xLjM4NzY5LC0wLjYzMzM1IC0yLjY0NTQyLC0xLjUxOTM2IC0zLjcwOSwtMi42MTI4Yy0xLjA2NjQ2LC0xLjEwMTY1IC0xLjkyMDQ0LC0yLjM5MDY3IC0yLjUxOSwtMy44MDIzYy0wLjYyMDI4LC0xLjQzNTg3IC0wLjkzNzk2LC0yLjk4NDE4IC0wLjkzMzIsLTQuNTQ4M3YtMTcuODY3N2MtMC4xMjIxNSwtMC4wMzA2OCAtMC4yNDc1NiwtMC4wNDY0MiAtMC4zNzM1LC0wLjA0NjloLTIzLjUxMjdjLTAuODAxNDEsLTAuMDA3MzMgLTEuNTk1NjMsMC4xNTE2MSAtMi4zMzI1LDAuNDY2OGMtMS40MjI5OCwwLjYxNDQ4IC0yLjU1NzY5LDEuNzQ5MDIgLTMuMTcyNCwzLjE3MTljLTAuMzE1MjUsMC43MzcgLTAuNDc0MDQsMS41MzE0NCAtMC40NjYzLDIuMzMzdjI5Ljg1NzRjLTIuMDM1NiwtMC4wMTM3IC00LjA1NzQ5LDAuMzMzODEgLTUuOTcxNywxLjAyNjR2LTMxLjExNzJjLTAuMDAzODksLTEuNTM2NDEgMC4zMjIzNCwtMy4wNTU3MiAwLjk1NjYsLTQuNDU1MWMxLjI0OTc1LC0yLjgwNDkxIDMuNDkyOTksLTUuMDQ4MzIgNi4yOTc4LC02LjI5ODNjMS4zOTk1OSwtMC42MzQxOCAyLjkxOTA0LC0wLjk2MDQgNC40NTU2LC0wLjk1NjZoMjMuMzcyNmMzLjE2NzMyLDAuMDAwMTIgNi4yMDQ3OSwxLjI1ODg1IDguNDQzOCwzLjQ5OTFsMjQuNjMyOCwyNC42MzIzYzIuMjQwNSwyLjIzOTAxIDMuNDk5MSw1LjI3NjggMy40OTg2LDguNDQ0M3pNMjEwLjE0NDY3LDE5Ny45MTQ2aDExLjk0Mjl2LTUuOTcxN2MwLjAwNzUxLC0wLjgwMTM4IC0wLjE1MTI3LC0xLjU5NTYgLTAuNDY2MywtMi4zMzI1Yy0wLjYxNDg4LC0xLjQyMjg4IC0xLjc0OTUyLC0yLjU1NzUyIC0zLjE3MjQsLTMuMTcyNGMtMS40OTI4NSwtMC42MjE3MyAtMy4xNzIxNSwtMC42MjE3MyAtNC42NjUsMGMtMS40MjMxLDAuNjE0NTYgLTIuNTU3ODQsMS43NDkzIC0zLjE3MjQsMy4xNzI0Yy0wLjMxNTYyLDAuNzM2NzMgLTAuNDc0NTgsMS41MzEwNSAtMC40NjY4LDIuMzMyNXpNMjIyLjA4NzU3LDIxMi44NDMzYzAuMDAyOTIsLTAuNzkzMzcgLTAuMTU1NzMsLTEuNTc5MDMgLTAuNDY2MywtMi4zMDkxYy0wLjYwMzk1LC0xLjQ0MzgxIC0xLjc1MTk5LC0yLjU5MTg1IC0zLjE5NTgsLTMuMTk1OGMtMS40ODQ2LC0wLjYyMjQxIC0zLjE1NywtMC42MjI0MSAtNC42NDE2LDBjLTEuNDIzMzYsMC42MTQxNyAtMi41NTgyMywxLjc0OTA0IC0zLjE3MjQsMy4xNzI0Yy0wLjMxNTY3LDAuNzM2NzIgLTAuNDc0NjQsMS41MzEwNCAtMC40NjY4LDIuMzMyNWMtMC4wMTM3MSwxLjU4Nzk2IDAuNjExMDQsMy4xMTQ4NiAxLjczMzk0LDQuMjM3NzZjMS4xMjI5LDEuMTIyOSAyLjY0OTgsMS43NDc2NSA0LjIzNzc2LDEuNzMzOTRjMC44MDE0NiwwLjAwNzg0IDEuNTk1NzgsLTAuMTUxMTMgMi4zMzI1LC0wLjQ2NjhjMS40MjMxLC0wLjYxNDU2IDIuNTU3ODQsLTEuNzQ5MyAzLjE3MjQsLTMuMTcyNGMwLjMxNTE3LC0wLjczNjg2IDAuNDczOTUsLTEuNTMxMTEgMC40NjYzLC0yLjMzMjV6TTI1MS45NDQ5NywxNTYuMTE0M2MtMC4wMTM5NiwxLjU4Nzk5IDAuNjEwNzMsMy4xMTQ5OCAxLjczMzcsNC4yMzc4NmMxLjEyMjk3LDEuMTIyODcgMi42NTAwMiwxLjc0NzQ0IDQuMjM4LDEuNzMzMzRoMTMuNzE1OGwtMTkuNjg3NSwtMTkuNjg3eiIgZmlsbD0iIzAwMDAwMCIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjIiLz48L2c+PC9nPjwvc3ZnPjwhLS1yb3RhdGlvbkNlbnRlcjo1Ni42MzA3OTk5OTk5OTk5OTQ6NTUuMzMzOTA5OTk5OTk5OTc1LS0+" style="width:20px;height:20px;vertical-align:middle;margin-right:4px;"><span id="cloud-private-text">私密访问</span></label>' + '<label class="cloud-toggle-container">' + '<input type="checkbox" id="cloud-private-toggle">' + '<span class="cloud-toggle">' + '<span class="cloud-toggle-track"></span>' + '<span class="cloud-toggle-handle"></span>' + '</span>' + '</label>' + '</div>' +
+                            '</div><div id="cloud-contest-area"></div></div>' +
+                            '<div class="cloud-upload-modal-actions">' + '<button class="checkbox-modal-btn checkbox-cancel" id="cloud-upload-cancel">退出</button>' + '<button class="checkbox-modal-btn checkbox-confirm" id="cloud-upload-confirm">发布</button>' + '</div>' + '</div>';
                         document.body.appendChild(overlay);
 
                         let uploadPartitionFields=null;
                         const partitionArea=overlay.querySelector('#cloud-contest-area');
-                        partitionArea.style.display='';
                         const loadUploadPartitions=async()=>{
                             partitionArea.textContent='分区加载中...';
                             try {
@@ -31836,7 +32213,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         };
                         loadUploadPartitions();
                         const remarkFields=window.ArchPartitions.remarkControls('', 'cloud-upload-remark');
-                        partitionArea.after(remarkFields);
+                        overlay.querySelector('.cloud-upload-details').append(remarkFields);
 
                         (async () => {
                             try {
@@ -32100,7 +32477,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                 files.forEach(f => {
                                     html += '<div class="cloud-save-item" onclick="window._cloudSelect(\'' + f.serial + '\')">';
                                     html += '<div style="font-weight:bold;">' + this.escapeHtml(f.name) + '</div>';
-                                    html += '<div style="font-size:12px;color:#888;">流水号：' + f.serial + (mode === 'community' ? ' | 创建者：' + this.escapeHtml(f.owner_name || '匿名') : '') + ' | 大小：' + cloudFmtSize(f.size) + (f.private ? ' | <span style="color:#d29922;">私密访问</span>' : '') + '</div>';
+                                    html += '<div style="font-size:12px;color:#888;">' + (mode === 'community' ? '创建者：' + this.escapeHtml(f.owner_name || '匿名') + ' | ' : '') + '大小：' + cloudFmtSize(f.size) + (f.private ? ' | <span style="color:#d29922;">私密访问</span>' : '') + '</div>';
                                     if (mode === 'mine') {
                                         html += '<div class="cloud-my-actions">' + '<button class="cloud-ico-btn" title="复制存档" onclick="event.stopPropagation();window._cloudShowShare(\'' + f.serial + '\', this)"><img src="data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHdpZHRoPSI1MC45NDUxNSIgaGVpZ2h0PSI1MC45NDUxNSIgdmlld0JveD0iMCwwLDUwLjk0NTE1LDUwLjk0NTE1Ij48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMjE0LjUyNzQyLC0xNTQuNTI3NDMpIj48ZyBzdHJva2UtbWl0ZXJsaW1pdD0iMTAiPjxwYXRoIGQ9Ik0yMTQuNTI3NDIsMjA1LjQ3MjU4di01MC45NDUxNWg1MC45NDUxNXY1MC45NDUxNXoiIGZpbGwtb3BhY2l0eT0iMC4wMTE3NiIgZmlsbD0iI2ZmZmZmZiIgc3Ryb2tlPSJub25lIiBzdHJva2Utd2lkdGg9IjAiLz48cGF0aCBkPSJNMjI5Ljg0Mzc2LDE5Ny40OTk5OGMtMC45NjU5NywwLjAwMjkzIC0xLjkyMTQ2LC0wLjIwMDE1IC0yLjgwMjc0LC0wLjU5NTdjLTEuNzYzMzUsLTAuNzczNzggLTMuMTcxNTQsLTIuMTgxOTYgLTMuOTQ1MzEsLTMuOTQ1MzJjLTAuMzk1MiwtMC44ODEzOSAtMC41OTgyNiwtMS44MzY4IC0wLjU5NTcsLTIuODAyNzN2LTE3LjgxMjVjLTAuMDAyMzYsLTAuOTY1OTEgMC4yMDA3LC0xLjkyMTI4IDAuNTk1NywtMi44MDI3M2MwLjc3Mzc3LC0xLjc2MzM2IDIuMTgxOTYsLTMuMTcxNTQgMy45NDUzMSwtMy45NDUzMmMwLjg4MTU3LC0wLjM5NDY0IDEuODM2ODcsLTAuNTk3NjggMi44MDI3NCwtMC41OTU3aDYuNDA2MjVjMC42OTAzNiwwIDEuMjUsMC41NTk2NCAxLjI1LDEuMjVjMCwwLjY5MDM2IC0wLjU1OTY0LDEuMjUgLTEuMjUsMS4yNWgtNi4zNDc2NmMtMC42NDMxOCwtMC4wMDEwNCAtMS4yNzkxNCwwLjEzNTQ4IC0xLjg2NTIzLDAuNDAwMzljLTEuMTc0MjksMC41MjMyNSAtMi4xMTM0NywxLjQ2MjQzIC0yLjYzNjcyLDIuNjM2NzJjLTAuMjY1MTcsMC41ODYgLTAuNDAxNywxLjIyMjAyIC0wLjQwMDM5LDEuODY1MjN2MTcuNjk1MzJjLTAuMDAxNzIsMC42NDMyNSAwLjEzNDgzLDEuMjc5MzUgMC40MDAzOSwxLjg2NTIzYzAuNTIzMjUsMS4xNzQyOSAxLjQ2MjQzLDIuMTEzNDcgMi42MzY3MiwyLjYzNjcyYzAuNTg1NzksMC4yNjU4MiAxLjIyMTk1LDAuNDAyMzggMS44NjUyMywwLjQwMDM5aDE3LjY5NTMxYzAuNjU3MTMsMC4wMDQyNCAxLjMwNzE4LC0wLjEzNTc3IDEuOTA0MywtMC40MTAxNmMwLjU4MTIyLC0wLjI2NDY0IDEuMTA3ODQsLTAuNjM1NTkgMS41NTI3NCwtMS4wOTM3NWMwLjQ0NjMyLC0wLjQ2MTMzIDAuODAzODUsLTEuMDAwOTMgMS4wNTQ2OCwtMS41OTE3OWMwLjI1OTcsLTAuNjAxMTcgMC4zOTI2OCwtMS4yNDk0MyAwLjM5MDYzLC0xLjkwNDN2LTYuMjVjMCwtMC42OTAzNiAwLjU1OTY0LC0xLjI1IDEuMjUsLTEuMjVjMC42OTAzNiwwIDEuMjUsMC41NTk2NCAxLjI1LDEuMjV2Ni40MDYyNWMwLjAwMjU2LDAuOTY1OTMgLTAuMjAwNSwxLjkyMTM0IC0wLjU5NTcsMi44MDI3M2MtMC43NzM3OCwxLjc2MzM1IC0yLjE4MTk3LDMuMTcxNTQgLTMuOTQ1MzIsMy45NDUzMmMtMC44ODEyNywwLjM5NTU1IC0xLjgzNjc2LDAuNTk4NjMgLTIuODAyNzMsMC41OTU3ek0yMzcuNTAwMDEsMTgxLjI0OTk4Yy0wLjAwMjUzLC0wLjMzMTU1IDAuMTMxNzEsLTAuNjQ5NDkgMC4zNzEwOSwtMC44Nzg5MWwxNS4zNzExLC0xNS4zNzEwOWgtMTEuOTkyMTljLTAuNjkwMzYsMCAtMS4yNSwtMC41NTk2NCAtMS4yNSwtMS4yNWMwLC0wLjY5MDM2IDAuNTU5NjQsLTEuMjUgMS4yNSwtMS4yNWgxNWMwLjY4NjQ0LDAuMDA5MzYgMS4yNDA2NCwwLjU2MzU2IDEuMjUsMS4yNXYxNWMwLDAuNjkwMzYgLTAuNTU5NjQsMS4yNSAtMS4yNSwxLjI1Yy0wLjY5MDM2LDAgLTEuMjUsLTAuNTU5NjQgLTEuMjUsLTEuMjV2LTExLjk3MjY2bC0xNS4zNzEwOCwxNS4zNTE1N2MtMC4xMTkzNiwwLjExMDI1IC0wLjI1NDI2LDAuMjAyMzggLTAuNDAwMzksMC4yNzM0M2MtMC4xNDk5OCwwLjA2ODU5IC0wLjMxMzY1LDAuMTAxOTkgLTAuNDc4NTEsMC4wOTc2NmMtMC42ODY0NSwtMC4wMDkzNSAtMS4yNDA2NSwtMC41NjM1NSAtMS4yNSwtMS4yNXoiIGZpbGw9IiM1OGE2ZmYiIHN0cm9rZT0iIzU4YTZmZiIgc3Ryb2tlLXdpZHRoPSIyIi8+PC9nPjwvZz48L3N2Zz48IS0tcm90YXRpb25DZW50ZXI6MjUuNDcyNTc1MDAwMDAwMDk6MjUuNDcyNTY1MDAwMDAwMDMtLT4=" alt="复制存档"></button>' + '<button class="cloud-ico-btn" title="重命名" onclick="event.stopPropagation();window._cloudRename(\'' + f.serial + '\')"><img src="data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHdpZHRoPSI1MC45NDUxNSIgaGVpZ2h0PSI1MC45NDUxNSIgdmlld0JveD0iMCwwLDUwLjk0NTE1LDUwLjk0NTE1Ij48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMjE0LjUyNzQyLC0xNTQuNTI3NDMpIj48ZyBzdHJva2UtbWl0ZXJsaW1pdD0iMTAiPjxwYXRoIGQ9Ik0yMTQuNTI3NDIsMjA1LjQ3MjU4di01MC45NDUxNWg1MC45NDUxNXY1MC45NDUxNXoiIGZpbGwtb3BhY2l0eT0iMC4wMTE3NiIgZmlsbD0iI2ZmZmZmZiIgc3Ryb2tlPSJub25lIiBzdHJva2Utd2lkdGg9IjAiLz48cGF0aCBkPSJNMjIwLDE3Mi41Yy0wLjAwNTYxLC0wLjk5OTkgMC4xOTM4MSwtMS45OTAzNCAwLjU4NTk0LC0yLjkxMDE2YzAuNzYzLC0xLjgwMTI3IDIuMTk0NzQsLTMuMjM2NTEgMy45OTQxNCwtNC4wMDM5YzAuOTIyNTksLTAuMzk0MjYgMS45MTY2NSwtMC41OTM3NCAyLjkxOTkyLC0wLjU4NTk0aDE1djIuNWgtMTVjLTAuNjY3NywtMC4wMDQyMyAtMS4zMjkxNSwwLjEyODcyIC0xLjk0MzM2LDAuMzkwNjJjLTEuMjAwMjIsMC41MTAxMyAtMi4xNTU4NywxLjQ2NTc4IC0yLjY2NiwyLjY2NmMtMC4yNjIyNiwwLjYxNDA5IC0wLjM5NTIzLDEuMjc1NjIgLTAuMzkwNjIsMS45NDMzNnYxNWMtMC4wMDQ4MSwwLjY2Nzc2IDAuMTI4MTcsMS4zMjkzMiAwLjM5MDYyLDEuOTQzMzZjMC41MTAxMywxLjIwMDIyIDEuNDY1NzgsMi4xNTU4NyAyLjY2NiwyLjY2NmMwLjYxMzkyLDAuMjYyODEgMS4yNzU1NywwLjM5NTgxIDEuOTQzMzYsMC4zOTA2MmgxNXYyLjVoLTE1Yy0xLjAwMzI3LDAuMDA3OCAtMS45OTczMywtMC4xOTE2OCAtMi45MTk5MiwtMC41ODU5NGMtMS43OTYwMywtMC43NjczOSAtMy4yMjY3NSwtMi4xOTgxMSAtMy45OTQxNCwtMy45OTQxNGMtMC4zOTQ0LC0wLjkyMjU0IC0wLjU5Mzg5LC0xLjkxNjY0IC0wLjU4NTk0LC0yLjkxOTkyek0yMzQuODgyODEsMTcwLjcyMjY2bDYuODc1LDE1YzAuMDc3MDYsMC4xNjUxMyAwLjExNzA2LDAuMzQ1MTIgMC4xMTcxOSwwLjUyNzM0Yy0wLjAxMDgyLDAuMTk0NTEgLTAuMDUzNzEsMC4zODU4OSAtMC4xMjY5NSwwLjU2NjQxYy0wLjExMjYxLDAuMjYyNDIgLTAuMzI3OTQsMC40NjcxNiAtMC41OTU3MSwwLjU2NjRjLTAuMTY1MDksMC4wNzcxNyAtMC4zNDUxLDAuMTE3MTcgLTAuNTI3MzQsMC4xMTcxOWMtMC4xOTQ2LC0wLjAxMDE5IC0wLjM4NjA4LC0wLjA1MzExIC0wLjU2NjQxLC0wLjEyNjk1Yy0wLjI2MjUyLC0wLjExMjQ3IC0wLjQ2NzMxLC0wLjMyNzg1IC0wLjU2NjQsLTAuNTk1NzFsLTEuNjc5NjksLTMuNjUyMzRoLTguMTI1bC0xLjY3OTY5LDMuNjUyMzRjLTAuMDk5MjMsMC4yNjc3NyAtMC4zMDM5NywwLjQ4MzEgLTAuNTY2NCwwLjU5NTcxYy0wLjE4MDM0LDAuMDczOCAtMC4zNzE4MiwwLjExNjcxIC0wLjU2NjQxLDAuMTI2OTVjLTAuMTgyMjUsMC4wMDAwOSAtMC4zNjIyOCwtMC4wMzk5MiAtMC41MjczNCwtMC4xMTcxOWMtMC4yNjc4NiwtMC4wOTkwOSAtMC40ODMyNCwtMC4zMDM4OCAtMC41OTU3MSwtMC41NjY0Yy0wLjA3MzQ3LC0wLjE4MDQ0IC0wLjExNjM4LC0wLjM3MTg3IC0wLjEyNjk1LC0wLjU2NjQxYzAuMDAwMTMsLTAuMTgyMjIgMC4wNDAxMywtMC4zNjIyMSAwLjExNzE5LC0wLjUyNzM0bDYuODc1LC0xNWMwLjA5OTcxLC0wLjIxNTg3IDAuMjU4OTQsLTAuMzk4ODIgMC40NTksLTAuNTI3MzVjMC40MTE0OCwtMC4yNjA0MiAwLjkzNjE4LC0wLjI2MDQyIDEuMzQ3NjYsMGMwLjE5OTgsMC4xMjg4MiAwLjM1ODk1LDAuMzExNjkgMC40NTg5NiwwLjUyNzM1ek0yMzAuODIwMzEsMTgwLjYyNWg1Ljg1OTM4bC0yLjkyOTY5LC02LjM2NzE5ek0yNDAsMTYxLjI1YzAuMDA5MzUsLTAuNjg2NDUgMC41NjM1NSwtMS4yNDA2NSAxLjI1LC0xLjI1aDEwYzAuNjkwMzYsMCAxLjI1LDAuNTU5NjQgMS4yNSwxLjI1YzAsMC42OTAzNiAtMC41NTk2NCwxLjI1IC0xLjI1LDEuMjVoLTMuNzV2MzVoMy43NWMwLjY5MDM2LDAgMS4yNSwwLjU1OTY0IDEuMjUsMS4yNWMwLDAuNjkwMzYgLTAuNTU5NjQsMS4yNSAtMS4yNSwxLjI1aC0xMGMtMC42OTAzNiwwIC0xLjI1LC0wLjU1OTY0IC0xLjI1LC0xLjI1YzAsLTAuNjkwMzYgMC41NTk2NCwtMS4yNSAxLjI1LC0xLjI1aDMuNzV2LTM1aC0zLjc1Yy0wLjY4NjQ1LC0wLjAwOTM1IC0xLjI0MDY1LC0wLjU2MzU1IC0xLjI1LC0xLjI1ek0yNTAsMTY3LjV2LTIuNWgyLjVjMC45OTk5MiwtMC4wMDU3NSAxLjk5MDM4LDAuMTkzNjcgMi45MTAxNiwwLjU4NTk0YzEuODA0NjUsMC43NjI5OSAzLjI0MDkxLDIuMTk5MjUgNC4wMDM5LDQuMDAzOWMwLjM5MjEzLDAuOTE5ODIgMC41OTE1NSwxLjkxMDI2IDAuNTg1OTQsMi45MTAxNnYxNWMwLjAwNzk1LDEuMDAzMjggLTAuMTkxNTQsMS45OTczOCAtMC41ODU5NCwyLjkxOTkyYy0wLjc2NzM5LDEuNzk5NCAtMi4yMDI2MywzLjIzMTE0IC00LjAwMzksMy45OTQxNGMtMC45MTk3OCwwLjM5MjI3IC0xLjkxMDI0LDAuNTkxNjkgLTIuOTEwMTYsMC41ODU5NGgtMi41di0yLjVoMi41YzAuNjY3NzksMC4wMDUxNCAxLjMyOTQyLC0wLjEyNzg1IDEuOTQzMzYsLTAuMzkwNjJjMS4yMDAyMiwtMC41MTAxMiAyLjE1NTg4LC0xLjQ2NTc4IDIuNjY2LC0yLjY2NmMwLjI2MjIzLC0wLjYxNDEgMC4zOTUyLC0xLjI3NTYzIDAuMzkwNjMsLTEuOTQzMzZ2LTE1YzAuMDA0MzcsLTAuNjY3NzEgLTAuMTI4NTksLTEuMzI5MiAtMC4zOTA2MywtMS45NDMzNmMtMC41MTAxMiwtMS4yMDAyMiAtMS40NjU3OCwtMi4xNTU4OCAtMi42NjYsLTIuNjY2Yy0wLjYxNDIyLC0wLjI2MTg1IC0xLjI3NTY3LC0wLjM5NDggLTEuOTQzMzYsLTAuMzkwNjJ6IiBmaWxsPSIjNThhNmZmIiBzdHJva2U9IiM1OGE2ZmYiIHN0cm9rZS13aWR0aD0iMiIvPjwvZz48L2c+PC9zdmc+PCEtLXJvdGF0aW9uQ2VudGVyOjI1LjQ3MjU3NTAwMDAwMDA5OjI1LjQ3MjU2NTAwMDAwMDE0NS0tPg==" alt="重命名"></button>' + '<button class="cloud-ico-btn" title="' + (f.private ? '设为公开' : '设为私密') + '" onclick="event.stopPropagation();window._cloudTogglePrivate(\'' + f.serial + '\')">' + (f.private ? '<img class="icon-when-light" src="data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHdpZHRoPSI1MC45NDUxNSIgaGVpZ2h0PSI1MC45NDUxNSIgdmlld0JveD0iMCwwLDUwLjk0NTE1LDUwLjk0NTE1Ij48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMjE0LjUyNzQyLC0xNTQuNTI3NDMpIj48ZyBzdHJva2UtbWl0ZXJsaW1pdD0iMTAiPjxwYXRoIGQ9Ik0yMTQuNTI3NDIsMjA1LjQ3MjU4di01MC45NDUxNWg1MC45NDUxNXY1MC45NDUxNXoiIGZpbGwtb3BhY2l0eT0iMC4wMTE3NiIgZmlsbD0iI2ZmZmZmZiIgc3Ryb2tlPSJub25lIiBzdHJva2Utd2lkdGg9IjAiLz48cGF0aCBkPSJNMjU1LDE3OS44NTM2M3YxNS4xOTUzMmMwLjAwMTcyLDAuNjQzMjUgLTAuMTM0ODMsMS4yNzkzNSAtMC40MDAzOSwxLjg2NTIzYy0wLjUyMzI1LDEuMTc0MjkgLTEuNDYyNDMsMi4xMTM0NyAtMi42MzY3MiwyLjYzNjcyYy0wLjU4NTgsMC4yNjU3NyAtMS4yMjE5NiwwLjQwMjMzIC0xLjg2NTIzLDAuNDAwMzloLTIwLjE5NTMyYy0wLjY0MzI4LDAuMDAyMDQgLTEuMjc5NDYsLTAuMTM0NTIgLTEuODY1MjMsLTAuNDAwMzljLTEuMTc0MjksLTAuNTIzMjUgLTIuMTEzNDcsLTEuNDYyNDMgLTIuNjM2NzIsLTIuNjM2NzJjLTAuMjY1NzksLTAuNTg1OCAtMC40MDIzNSwtMS4yMjE5NiAtMC40MDAzOSwtMS44NjUyM3YtMTUuMTk1MzJjLTAuMDAxMTUsLTAuNjMyNzIgMC4xMzE5OSwtMS4yNTg0OCAwLjM5MDYyLC0xLjgzNTkzYzAuMjU2MTcsLTAuNTc5MjMgMC42MTMyOSwtMS4xMDgzIDEuMDU0NjksLTEuNTYyNWMwLjQ0MzE1LC0wLjQ1NTg0IDAuOTY2MTMsLTAuODI2NTUgMS41NDMsLTEuMDkzNzVjMC41NzQxMSwtMC4yNzA4MiAxLjIwMTE2LC0wLjQxMDkgMS44MzU5NCwtMC40MTAxNmgwLjE3NTc4di01Yy0wLjAyMTc2LC0yLjY0Njc5IDEuMDI3ODcsLTUuMTg5ODcgMi45MTAxNiwtNy4wNTA3OGMwLjkxMzE0LC0wLjg5NDkzIDEuOTkwOTEsLTEuNjA0NiAzLjE3MzgyLC0yLjA4OTg0YzEuMjQxNDUsLTAuNTEyNTkgMi41NzI5MiwtMC43NzE1OCAzLjkxNiwtMC43NjE3MmMxLjk1MjcsLTAuMDAxNzIgMy44NjU4NywwLjU1MDIyIDUuNTE3NTgsMS41OTE3OWMwLjgxMzcsMC41MTUxNiAxLjU0NDY2LDEuMTUwNjMgMi4xNjgsMS44ODQ3N2MwLjYzNDMsMC43NDc1MyAxLjE0NTI4LDEuNTkxNDcgMS41MTM2NywyLjVjMC4wNjIyMywwLjE1NTM5IDAuMDk1MzMsMC4zMjA5MSAwLjA5NzY1LDAuNDg4MjhjMC4wMTE5OSwwLjMzMzMzIC0wLjExMTI4LDAuNjU3MzYgLTAuMzQxNzksMC44OTg0NGMtMC4yMzM3NCwwLjIzNjc0IC0wLjU1NjIzLDAuMzY0MzEgLTAuODg4NjcsMC4zNTE1NmMtMC4yNTI2NCwwLjAxNTcxIC0wLjUwMjQyLC0wLjA2MDYxIC0wLjcwMzEzLC0wLjIxNDg0Yy0wLjE4MjgsLTAuMTU3NzQgLTAuMzQwODIsLTAuMzQyMSAtMC40Njg3NSwtMC41NDY4OGMtMC4yNjA3NCwtMC40MTYgLTAuNDk4MzcsLTAuODIyOSAtMC43MTI4OSwtMS4yMjA3Yy0wLjIzMzI5LC0wLjQyMDY2IC0wLjUyNjAxLC0wLjgwNTQ4IC0wLjg2OTE0LC0xLjE0MjU4Yy0wLjY4NzUyLC0wLjcwNTIxIC0xLjUyMDczLC0xLjI1MTc5IC0yLjQ0MTQxLC0xLjYwMTU2Yy0wLjkxNjY3LC0wLjM1MDA3IC0xLjg4OTg1LC0wLjUyODgyIC0yLjg3MTA5LC0wLjUyNzM1Yy0xLjk4NDI5LC0wLjAwOTQ1IC0zLjg5MjYxLDAuNzYyMyAtNS4zMTI1LDIuMTQ4NDRjLTEuNDE1NzgsMS4zOTUzNiAtMi4yMDUxMSwzLjMwNTI1IC0yLjE4NzUsNS4yOTN2NWgxNy41OTc2NmMwLjY0MzE3LC0wLjAwMDk4IDEuMjc5MTIsMC4xMzU1MyAxLjg2NTIzLDAuNDAwMzljMS4xNzQyOSwwLjUyMzI1IDIuMTEzNDcsMS40NjI0MyAyLjYzNjcyLDIuNjM2NzJjMC4yNjUxNSwwLjU4NiAwLjQwMTY3LDEuMjIyMDEgMC40MDAzNSwxLjg2NTJ6TTI1Mi41LDE3OS45NTEyOWMwLjAwMDk5LC0wLjMzMjE2IC0wLjA2NTQ1LC0wLjY2MTA3IC0wLjE5NTMxLC0wLjk2NjhjLTAuMjUyODYsLTAuNjA0NDIgLTAuNzMzNDcsLTEuMDg1MDMgLTEuMzM3ODksLTEuMzM3ODljLTAuMzA1ODQsLTAuMTI5NDkgLTAuNjM0NjcsLTAuMTk1OTIgLTAuOTY2OCwtMC4xOTUzMWgtMjBjLTAuMzM1NDcsLTAuMDAyNjEgLTAuNjY3ODksMC4wNjM4OCAtMC45NzY1NiwwLjE5NTMxYy0wLjU5NTgsMC4yNTcyNiAtMS4wNzA4NywwLjczMjMzIC0xLjMyODEzLDEuMzI4MTNjLTAuMTMxOTgsMC4zMDg1IC0wLjE5ODQ5LDAuNjQxMDMgLTAuMTk1MzEsMC45NzY1NnYxNWMtMC4wMDI3OCwwLjMzODY1IDAuMDYzNjgsMC42NzQzIDAuMTk1MzEsMC45ODYzM2MwLjI0NjEsMC41OTc2NSAwLjcyMDcxLDEuMDcyMjYgMS4zMTgzNiwxLjMxODM2YzAuMzExOTksMC4xMzE3NyAwLjY0NzY3LDAuMTk4MjQgMC45ODYzMywwLjE5NTMxaDIwYzAuMzM1NTYsMC4wMDM1MiAwLjY2ODE3LC0wLjA2MyAwLjk3NjU2LC0wLjE5NTMxYzAuNTk1OCwtMC4yNTcyNiAxLjA3MDg3LC0wLjczMjMzIDEuMzI4MTMsLTEuMzI4MTNjMC4xMzE5NCwtMC4zMDg1MSAwLjE5ODQ1LC0wLjY0MTA0IDAuMTk1MzEsLTAuOTc2NTZ6TTI0Mi41LDE4Ny40NTEyOWMwLjAwMzE0LDAuMzM1NTIgLTAuMDYzMzcsMC42NjgwNSAtMC4xOTUzMSwwLjk3NjU2Yy0wLjI1NzI2LDAuNTk1OCAtMC43MzIzMywxLjA3MDg3IC0xLjMyODEzLDEuMzI4MTNjLTAuMzA4MzksMC4xMzIzMSAtMC42NDEsMC4xOTg4MyAtMC45NzY1NiwwLjE5NTMxYy0wLjMzODY2LDAuMDAyOTMgLTAuNjc0MzQsLTAuMDYzNTQgLTAuOTg2MzMsLTAuMTk1MzFjLTAuNTk3NjUsLTAuMjQ2MSAtMS4wNzIyNiwtMC43MjA3MSAtMS4zMTgzNiwtMS4zMTgzNmMtMC4xMzE2MywtMC4zMTIwMyAtMC4xOTgwOSwtMC42NDc2OCAtMC4xOTUzMSwtMC45ODYzM2MtMC4wMDMxOCwtMC4zMzU1MyAwLjA2MzMzLC0wLjY2ODA2IDAuMTk1MzEsLTAuOTc2NTZjMC4yNTcyNiwtMC41OTU4IDAuNzMyMzMsLTEuMDcwODcgMS4zMjgxMywtMS4zMjgxM2MwLjYyMTYxLC0wLjI2MDQyIDEuMzIxNzUsLTAuMjYwNDIgMS45NDMzNiwwYzAuNjA0NDIsMC4yNTI4NiAxLjA4NTAzLDAuNzMzNDcgMS4zMzc4OSwxLjMzNzg5YzAuMTI5ODYsMC4zMDU3MyAwLjE5NjMsMC42MzQ2NCAwLjE5NTMxLDAuOTY2OHoiIGZpbGw9IiMxYTdmMzciIHN0cm9rZT0iIzFhN2YzNyIgc3Ryb2tlLXdpZHRoPSIyIi8+PC9nPjwvZz48L3N2Zz48IS0tcm90YXRpb25DZW50ZXI6MjUuNDcyNTc1MDAwMDAwMDk6MjUuNDcyNTY1MDAwMDAwMTE3LS0+" alt="设为公开"><img class="icon-when-dark" src="data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHdpZHRoPSI1MC45NDUxNSIgaGVpZ2h0PSI1MC45NDUxNSIgdmlld0JveD0iMCwwLDUwLjk0NTE1LDUwLjk0NTE1Ij48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMjE0LjUyNzQyLC0xNTQuNTI3NDMpIj48ZyBzdHJva2UtbWl0ZXJsaW1pdD0iMTAiPjxwYXRoIGQ9Ik0yMTQuNTI3NDIsMjA1LjQ3MjU4di01MC45NDUxNWg1MC45NDUxNXY1MC45NDUxNXoiIGZpbGwtb3BhY2l0eT0iMC4wMTE3NiIgZmlsbD0iI2ZmZmZmZiIgc3Ryb2tlPSJub25lIiBzdHJva2Utd2lkdGg9IjAiLz48cGF0aCBkPSJNMjU1LDE3OS44NTM2M3YxNS4xOTUzMmMwLjAwMTcyLDAuNjQzMjUgLTAuMTM0ODMsMS4yNzkzNSAtMC40MDAzOSwxLjg2NTIzYy0wLjUyMzI1LDEuMTc0MjkgLTEuNDYyNDMsMi4xMTM0NyAtMi42MzY3MiwyLjYzNjcyYy0wLjU4NTgsMC4yNjU3NyAtMS4yMjE5NiwwLjQwMjMzIC0xLjg2NTIzLDAuNDAwMzloLTIwLjE5NTMyYy0wLjY0MzI4LDAuMDAyMDQgLTEuMjc5NDYsLTAuMTM0NTIgLTEuODY1MjMsLTAuNDAwMzljLTEuMTc0MjksLTAuNTIzMjUgLTIuMTEzNDcsLTEuNDYyNDMgLTIuNjM2NzIsLTIuNjM2NzJjLTAuMjY1NzksLTAuNTg1OCAtMC40MDIzNSwtMS4yMjE5NiAtMC40MDAzOSwtMS44NjUyM3YtMTUuMTk1MzJjLTAuMDAxMTUsLTAuNjMyNzIgMC4xMzE5OSwtMS4yNTg0OCAwLjM5MDYyLC0xLjgzNTkzYzAuMjU2MTcsLTAuNTc5MjMgMC42MTMyOSwtMS4xMDgzIDEuMDU0NjksLTEuNTYyNWMwLjQ0MzE1LC0wLjQ1NTg0IDAuOTY2MTMsLTAuODI2NTUgMS41NDMsLTEuMDkzNzVjMC41NzQxMSwtMC4yNzA4MiAxLjIwMTE2LC0wLjQxMDkgMS44MzU5NCwtMC40MTAxNmgwLjE3NTc4di01Yy0wLjAyMTc2LC0yLjY0Njc5IDEuMDI3ODcsLTUuMTg5ODcgMi45MTAxNiwtNy4wNTA3OGMwLjkxMzE0LC0wLjg5NDkzIDEuOTkwOTEsLTEuNjA0NiAzLjE3MzgyLC0yLjA4OTg0YzEuMjQxNDUsLTAuNTEyNTkgMi41NzI5MiwtMC43NzE1OCAzLjkxNiwtMC43NjE3MmMxLjk1MjcsLTAuMDAxNzIgMy44NjU4NywwLjU1MDIyIDUuNTE3NTgsMS41OTE3OWMwLjgxMzcsMC41MTUxNiAxLjU0NDY2LDEuMTUwNjMgMi4xNjgsMS44ODQ3N2MwLjYzNDMsMC43NDc1MyAxLjE0NTI4LDEuNTkxNDcgMS41MTM2NywyLjVjMC4wNjIyMywwLjE1NTM5IDAuMDk1MzMsMC4zMjA5MSAwLjA5NzY1LDAuNDg4MjhjMC4wMTE5OSwwLjMzMzMzIC0wLjExMTI4LDAuNjU3MzYgLTAuMzQxNzksMC44OTg0NGMtMC4yMzM3NCwwLjIzNjc0IC0wLjU1NjIzLDAuMzY0MzEgLTAuODg4NjcsMC4zNTE1NmMtMC4yNTI2NCwwLjAxNTcxIC0wLjUwMjQyLC0wLjA2MDYxIC0wLjcwMzEzLC0wLjIxNDg0Yy0wLjE4MjgsLTAuMTU3NzQgLTAuMzQwODIsLTAuMzQyMSAtMC40Njg3NSwtMC41NDY4OGMtMC4yNjA3NCwtMC40MTYgLTAuNDk4MzcsLTAuODIyOSAtMC43MTI4OSwtMS4yMjA3Yy0wLjIzMzI5LC0wLjQyMDY2IC0wLjUyNjAxLC0wLjgwNTQ4IC0wLjg2OTE0LC0xLjE0MjU4Yy0wLjY4NzUyLC0wLjcwNTIxIC0xLjUyMDczLC0xLjI1MTc5IC0yLjQ0MTQxLC0xLjYwMTU2Yy0wLjkxNjY3LC0wLjM1MDA3IC0xLjg4OTg1LC0wLjUyODgyIC0yLjg3MTA5LC0wLjUyNzM1Yy0xLjk4NDI5LC0wLjAwOTQ1IC0zLjg5MjYxLDAuNzYyMyAtNS4zMTI1LDIuMTQ4NDRjLTEuNDE1NzgsMS4zOTUzNiAtMi4yMDUxMSwzLjMwNTI1IC0yLjE4NzUsNS4yOTN2NWgxNy41OTc2NmMwLjY0MzE3LC0wLjAwMDk4IDEuMjc5MTIsMC4xMzU1MyAxLjg2NTIzLDAuNDAwMzljMS4xNzQyOSwwLjUyMzI1IDIuMTEzNDcsMS40NjI0MyAyLjYzNjcyLDIuNjM2NzJjMC4yNjUxNSwwLjU4NiAwLjQwMTY3LDEuMjIyMDEgMC40MDAzNSwxLjg2NTJ6TTI1Mi41LDE3OS45NTEyOWMwLjAwMDk5LC0wLjMzMjE2IC0wLjA2NTQ1LC0wLjY2MTA3IC0wLjE5NTMxLC0wLjk2NjhjLTAuMjUyODYsLTAuNjA0NDIgLTAuNzMzNDcsLTEuMDg1MDMgLTEuMzM3ODksLTEuMzM3ODljLTAuMzA1ODQsLTAuMTI5NDkgLTAuNjM0NjcsLTAuMTk1OTIgLTAuOTY2OCwtMC4xOTUzMWgtMjBjLTAuMzM1NDcsLTAuMDAyNjEgLTAuNjY3ODksMC4wNjM4OCAtMC45NzY1NiwwLjE5NTMxYy0wLjU5NTgsMC4yNTcyNiAtMS4wNzA4NywwLjczMjMzIC0xLjMyODEzLDEuMzI4MTNjLTAuMTMxOTgsMC4zMDg1IC0wLjE5ODQ5LDAuNjQxMDMgLTAuMTk1MzEsMC45NzY1NnYxNWMtMC4wMDI3OCwwLjMzODY1IDAuMDYzNjgsMC42NzQzIDAuMTk1MzEsMC45ODYzM2MwLjI0NjEsMC41OTc2NSAwLjcyMDcxLDEuMDcyMjYgMS4zMTgzNiwxLjMxODM2YzAuMzExOTksMC4xMzE3NyAwLjY0NzY3LDAuMTk4MjQgMC45ODYzMywwLjE5NTMxaDIwYzAuMzM1NTYsMC4wMDM1MiAwLjY2ODE3LC0wLjA2MyAwLjk3NjU2LC0wLjE5NTMxYzAuNTk1OCwtMC4yNTcyNiAxLjA3MDg3LC0wLjczMjMzIDEuMzI4MTMsLTEuMzI4MTNjMC4xMzE5NCwtMC4zMDg1MSAwLjE5ODQ1LC0wLjY0MTA0IDAuMTk1MzEsLTAuOTc2NTZ6TTI0Mi41LDE4Ny40NTEyOWMwLjAwMzE0LDAuMzM1NTIgLTAuMDYzMzcsMC42NjgwNSAtMC4xOTUzMSwwLjk3NjU2Yy0wLjI1NzI2LDAuNTk1OCAtMC43MzIzMywxLjA3MDg3IC0xLjMyODEzLDEuMzI4MTNjLTAuMzA4MzksMC4xMzIzMSAtMC42NDEsMC4xOTg4MyAtMC45NzY1NiwwLjE5NTMxYy0wLjMzODY2LDAuMDAyOTMgLTAuNjc0MzQsLTAuMDYzNTQgLTAuOTg2MzMsLTAuMTk1MzFjLTAuNTk3NjUsLTAuMjQ2MSAtMS4wNzIyNiwtMC43MjA3MSAtMS4zMTgzNiwtMS4zMTgzNmMtMC4xMzE2MywtMC4zMTIwMyAtMC4xOTgwOSwtMC42NDc2OCAtMC4xOTUzMSwtMC45ODYzM2MtMC4wMDMxOCwtMC4zMzU1MyAwLjA2MzMzLC0wLjY2ODA2IDAuMTk1MzEsLTAuOTc2NTZjMC4yNTcyNiwtMC41OTU4IDAuNzMyMzMsLTEuMDcwODcgMS4zMjgxMywtMS4zMjgxM2MwLjYyMTYxLC0wLjI2MDQyIDEuMzIxNzUsLTAuMjYwNDIgMS45NDMzNiwwYzAuNjA0NDIsMC4yNTI4NiAxLjA4NTAzLDAuNzMzNDcgMS4zMzc4OSwxLjMzNzg5YzAuMTI5ODYsMC4zMDU3MyAwLjE5NjMsMC42MzQ2NCAwLjE5NTMxLDAuOTY2OHoiIGZpbGw9IiM1NmQzNjQiIHN0cm9rZT0iIzU2ZDM2NCIgc3Ryb2tlLXdpZHRoPSIyIi8+PC9nPjwvZz48L3N2Zz48IS0tcm90YXRpb25DZW50ZXI6MjUuNDcyNTc1MDAwMDAwMDk6MjUuNDcyNTY1MDAwMDAwMTE3LS0+" alt="设为公开">' : '<img src="data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHdpZHRoPSI1MC45NDUxNSIgaGVpZ2h0PSI1MC45NDUxNSIgdmlld0JveD0iMCwwLDUwLjk0NTE1LDUwLjk0NTE1Ij48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMjE0LjUyNzQyLC0xNTQuNTI3NDMpIj48ZyBzdHJva2UtbWl0ZXJsaW1pdD0iMTAiPjxwYXRoIGQ9Ik0yMTQuNTI3NDIsMjA1LjQ3MjU4di01MC45NDUxNWg1MC45NDUxNXY1MC45NDUxNXoiIGZpbGwtb3BhY2l0eT0iMC4wMTE3NiIgZmlsbD0iI2ZmZmZmZiIgc3Ryb2tlPSJub25lIiBzdHJva2Utd2lkdGg9IjAiLz48cGF0aCBkPSJNMjU1LjAwMDAxLDE3OS45OTk5M3YxNWMwLjAwNDMzLDAuNjY3NzEgLTAuMTI4NjMsMS4zMjkxOCAtMC4zOTA2MywxLjk0MzM2Yy0wLjUxMDEzLDEuMjAwMjIgLTEuNDY1NzgsMi4xNTU4NyAtMi42NjYsMi42NjZjLTAuNjEzOTUsMC4yNjI3MiAtMS4yNzU1OCwwLjM5NTcxIC0xLjk0MzM2LDAuMzkwNjJoLTIwYy0wLjY2NzgsMC4wMDUyOCAtMS4zMjk0NywtMC4xMjc3MSAtMS45NDMzNiwtMC4zOTA2MmMtMS4yMDAyMiwtMC41MTAxMyAtMi4xNTU4NywtMS40NjU3OCAtMi42NjYsLTIuNjY2Yy0wLjI2MjkxLC0wLjYxMzg5IC0wLjM5NTkxLC0xLjI3NTU2IC0wLjM5MDYyLC0xLjk0MzM2di0xNWMtMC4wMDUwOSwtMC42Njc3OCAwLjEyNzksLTEuMzI5NDEgMC4zOTA2MiwtMS45NDMzNmMwLjUxMDEzLC0xLjIwMDIyIDEuNDY1NzgsLTIuMTU1ODcgMi42NjYsLTIuNjY2YzAuNjE0MTgsLTAuMjYxOTkgMS4yNzU2NSwtMC4zOTQ5NSAxLjk0MzM2LC0wLjM5MDYydi01Yy0wLjAwODQ1LC0xLjMzODU1IDAuMjU3NDQsLTIuNjY0NjUgMC43ODEyNSwtMy44OTY0OGMxLjAwOTA5LC0yLjQwMjMyIDIuOTE5OTQsLTQuMzEzMTggNS4zMjIyNiwtNS4zMjIyN2MyLjQ5MzI0LC0xLjA0MTY3IDUuMjk5NzYsLTEuMDQxNjcgNy43OTMsMGMyLjQwMjMzLDEuMDA5MDkgNC4zMTMxOCwyLjkxOTk0IDUuMzIyMjcsNS4zMjIyN2MwLjUyMjg5LDEuMjMyMTIgMC43ODg3NCwyLjU1ODAyIDAuNzgxMjUsMy44OTY0OHY1YzAuNjY3NjksLTAuMDA0MTMgMS4zMjkxMiwwLjEyODgyIDEuOTQzMzYsMC4zOTA2MmMxLjIwMDIyLDAuNTEwMTMgMi4xNTU4NywxLjQ2NTc4IDIuNjY2LDIuNjY2YzAuMjYxOCwwLjYxNDI0IDAuMzk0NzQsMS4yNzU2NyAwLjM5MDYsMS45NDMzNnpNMjUyLjUwMDAxLDE3OS45OTk5M2MwLjAwMDUxLC0wLjMzMjEyIC0wLjA2NTkxLC0wLjY2MDkzIC0wLjE5NTMxLC0wLjk2NjhjLTAuMjUyODYsLTAuNjA0NDIgLTAuNzMzNDcsLTEuMDg1MDMgLTEuMzM3ODksLTEuMzM3ODljLTAuMzA1ODcsLTAuMTI5NCAtMC42MzQ2OCwtMC4xOTU4MiAtMC45NjY4LC0wLjE5NTMxaC0yMGMtMC4zMzU0OCwtMC4wMDI2NiAtMC42Njc5MSwwLjA2MzgzIC0wLjk3NjU2LDAuMTk1MzFjLTAuNTk1OCwwLjI1NzI2IC0xLjA3MDg3LDAuNzMyMzMgLTEuMzI4MTMsMS4zMjgxM2MtMC4xMzIyMiwwLjMwODQyIC0wLjE5ODczLDAuNjQxMDEgLTAuMTk1MzEsMC45NzY1NnYxNWMtMC4wMDMwMiwwLjMzODY3IDAuMDYzNDUsMC42NzQzNyAwLjE5NTMxLDAuOTg2MzNjMC4yNDYxLDAuNTk3NjYgMC43MjA3LDEuMDcyMjYgMS4zMTgzNiwxLjMxODM2YzAuMzExOTYsMC4xMzE4NiAwLjY0NzY2LDAuMTk4MzMgMC45ODYzMywwLjE5NTMxaDIwYzAuMzM1NTUsMC4wMDM0MiAwLjY2ODE0LC0wLjA2MzA5IDAuOTc2NTYsLTAuMTk1MzFjMC41OTU4LC0wLjI1NzI2IDEuMDcwODcsLTAuNzMyMzMgMS4zMjgxMywtMS4zMjgxM2MwLjEzMTQ4LC0wLjMwODY1IDAuMTk3OTcsLTAuNjQxMDggMC4xOTUzMSwtMC45NzY1NnpNMjMyLjUwMDAxLDE3NC45OTk5M2gxNXYtNWMwLjAwNjk3LC0xLjAwNjM1IC0wLjE5MjQ1LC0yLjAwMzQ0IC0wLjU4NTk0LC0yLjkyOTY5Yy0wLjc1NjIzLC0xLjc5Nzg5IC0yLjE4NjQ4LC0zLjIyODE0IC0zLjk4NDM3LC0zLjk4NDM3Yy0xLjg3NSwtMC43ODEyNSAtMy45ODQzOCwtMC43ODEyNSAtNS44NTkzOCwwYy0xLjc5Nzg5LDAuNzU2MjMgLTMuMjI4MTQsMi4xODY0OCAtMy45ODQzNywzLjk4NDM3Yy0wLjM5MzQ5LDAuOTI2MjUgLTAuNTkyOTEsMS45MjMzNCAtMC41ODU5NCwyLjkyOTY5ek0yNDIuNTAwMDEsMTg3LjQ5OTkzYzAuMDAyNjYsMC4zMzU0OCAtMC4wNjM4MywwLjY2NzkxIC0wLjE5NTMxLDAuOTc2NTZjLTAuMjU3MjYsMC41OTU4IC0wLjczMjMzLDEuMDcwODcgLTEuMzI4MTMsMS4zMjgxM2MtMC4zMDg0MiwwLjEzMjIyIC0wLjY0MTAxLDAuMTk4NzMgLTAuOTc2NTYsMC4xOTUzMWMtMC4zMzg2NywwLjAwMzAyIC0wLjY3NDM3LC0wLjA2MzQ1IC0wLjk4NjMzLC0wLjE5NTMxYy0wLjU5NzY2LC0wLjI0NjEgLTEuMDcyMjYsLTAuNzIwNyAtMS4zMTgzNiwtMS4zMTgzNmMtMC4xMzE4NiwtMC4zMTE5NiAtMC4xOTgzMywtMC42NDc2NiAtMC4xOTUzMSwtMC45ODYzM2MtMC4wMDM0MiwtMC4zMzU1NSAwLjA2MzA5LC0wLjY2ODE0IDAuMTk1MzEsLTAuOTc2NTZjMC4yNTcyNiwtMC41OTU4IDAuNzMyMzMsLTEuMDcwODcgMS4zMjgxMywtMS4zMjgxM2MwLjMwODY1LC0wLjEzMTQ4IDAuNjQxMDgsLTAuMTk3OTcgMC45NzY1NiwtMC4xOTUzMWMwLjMzMjEyLC0wLjAwMDUxIDAuNjYwOTMsMC4wNjU5MSAwLjk2NjgsMC4xOTUzMWMwLjYwNDQyLDAuMjUyODYgMS4wODUwMywwLjczMzQ3IDEuMzM3ODksMS4zMzc4OWMwLjEyOTQsMC4zMDU4NyAwLjE5NTgyLDAuNjM0NjggMC4xOTUzMSwwLjk2Njh6IiBmaWxsPSIjZDI5OTIyIiBzdHJva2U9IiNkMjk5MjIiIHN0cm9rZS13aWR0aD0iMiIvPjwvZz48L2c+PC9zdmc+PCEtLXJvdGF0aW9uQ2VudGVyOjI1LjQ3MjU3NTAwMDAwMDA5OjI1LjQ3MjU2NTAwMDAwMDA5LS0+" alt="设为私密">') + '</button>' + '<button class="cloud-ico-btn" title="删除" onclick="event.stopPropagation();window._cloudDelete(\'' + f.serial + '\')"><img src="data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHdpZHRoPSI1MC45NDUxNSIgaGVpZ2h0PSI1MC45NDUxNSIgdmlld0JveD0iMCwwLDUwLjk0NTE1LDUwLjk0NTE1Ij48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMjE0LjUyNzQyLC0xNTQuNTI3NDMpIj48ZyBzdHJva2UtbWl0ZXJsaW1pdD0iMTAiPjxwYXRoIGQ9Ik0yMTQuNTI3NDIsMjA1LjQ3MjU4di01MC45NDUxNWg1MC45NDUxNXY1MC45NDUxNXoiIGZpbGwtb3BhY2l0eT0iMC4wMTE3NiIgZmlsbD0iI2ZmZmZmZiIgc3Ryb2tlPSJub25lIiBzdHJva2Utd2lkdGg9IjAiLz48cGF0aCBkPSJNMjU4Ljc1MTc1LDE2Ni4yNTAyNGMwLjAxMjAxLDAuMjM5MTMgLTAuMDQ1NjYsMC40NzY2IC0wLjE2NiwwLjY4MzU5Yy0wLjEwNzE3LDAuMTY2MjYgLTAuMjU5NjUsMC4yOTg0MSAtMC40Mzk0NSwwLjM4MDg2Yy0wLjE5MTY0LDAuMDg3MzkgLTAuMzk2MDYsMC4xNDM0NCAtMC42MDU0NywwLjE2NmMtMC4yMjY4OSwwLjAyNjUxIC0wLjQ1NTE2LDAuMDM5NTUgLTAuNjgzNTksMC4wMzkwNmMtMC4xMzAzNywwIC0wLjI2MDc0LC0wLjAwMjkzIC0wLjM5MDYzLC0wLjAwOTc3Yy0wLjEzMDM3LC0wLjAwNjM0IC0wLjI0NzU1LC0wLjAwOTU5IC0wLjM1MTU2LC0wLjAwOTc2bC0zLjI0MjE5LDI4LjA2NTkyYy0wLjIxOTc5LDEuODQyOSAtMS40MzU3NSwzLjQxNTM5IC0zLjE2NDA2LDQuMDkxNzljLTAuNTcxNTUsMC4yMjc5MSAtMS4xODE1NiwwLjM0Mzk0IC0xLjc5Njg3LDAuMzQxOGgtMTUuODIwMzRjLTAuNjE1MzIsMC4wMDIxOSAtMS4yMjUzMywtMC4xMTM4NSAtMS43OTY4NywtMC4zNDE4Yy0xLjcyNTcsLTAuNjc5ODkgLTIuOTQwMjMsLTIuMjUwNTQgLTMuMTY0MDYsLTQuMDkxNzlsLTMuMjQyMTksLTI4LjA2NTloLTAuMTk1MzFsLTAuMzkwNjMsMC4wMTk1M2gtMC4xOTUzMWMtMC4yMjE5MywwLjAwMDE0IC0wLjQ0MzY4LC0wLjAxMjkgLTAuNjY0MDYsLTAuMDM5MDZjLTAuMjA3NjMsLTAuMDIxNzUgLTAuNDA5NTMsLTAuMDgxMzIgLTAuNTk1NzEsLTAuMTc1NzhjLTAuMTc1MSwtMC4wOTAxNCAtMC4zMjMzMiwtMC4yMjQ4OCAtMC40Mjk2OCwtMC4zOTA2M2MtMC4yMjYxNywtMC4zOTE1NiAtMC4yMjgyMywtMC44NzM1NyAtMC4wMDUzOSwtMS4yNjcwNGMwLjIyMjgzLC0wLjM5MzQ3IDAuNjM3MjcsLTAuNjM5NjEgMS4wODkzOSwtMC42NDcwMmgxMS4zNjcxOWMwLjEyNjczLC0wLjcwNzQ4IDAuMzg4NjcsLTEuMzgzODggMC43NzE0OCwtMS45OTIxOWMwLjc1ODk5LC0xLjIxNzUzIDEuOTAzODcsLTIuMTQ1OCAzLjI1MiwtMi42MzY3MmMxLjM2MjczLC0wLjQ5NDc5IDIuODU2MDIsLTAuNDk0NzkgNC4yMTg3NSwwYzAuNjY5MTEsMC4yNDMxNSAxLjI5MjkyLDAuNTk2MzEgMS44NDU3MSwxLjA0NDkyYzAuNTUzMzMsMC40NDk0MiAxLjAyODQ5LDAuOTg3MjggMS40MDYyNSwxLjU5MThjMC4zODI0LDAuNjA4NTEgMC42NDQzMSwxLjI4NDg0IDAuNzcxNDgsMS45OTIxOWgxMS4zNjcxOWMwLjY4NjQ1LDAuMDA5MzUgMS4yNDA2NSwwLjU2MzU1IDEuMjUsMS4yNXpNMjUzLjU5NTUsMTY3LjUwMDI0aC0yNy4xODc1bDMuMjAzMTIsMjcuNzkyNDhjMC4xMjM0NSwxLjI3MDYzIDEuMjA0MTEsMi4yMzIxNCAyLjQ4MDQ3LDIuMjA3aDE1LjgyMDMyYzAuMzA3MjIsMC4wMDEyOSAwLjYxMTk2LC0wLjA1NTAxIDAuODk4NDMsLTAuMTY2YzAuMjc5NDMsLTAuMTA1OTggMC41Mzc0NiwtMC4yNjE0NyAwLjc2MTcyLC0wLjQ1OWMwLjIyMzg3LC0wLjE5ODg1IDAuNDA5MjUsLTAuNDM3MTkgMC41NDY4OCwtMC43MDMxMmMwLjE0MzM1LC0wLjI3NDEgMC4yMzU5OCwtMC41NzE4NiAwLjI3MzQzLC0wLjg3ODkxek0yMzUuMDAxNzUsMTg4Ljc0OTc0di0xMi40OTk1YzAsLTAuNjkwMzYgMC41NTk2NCwtMS4yNSAxLjI1LC0xLjI1YzAuNjkwMzYsMCAxLjI1LDAuNTU5NjQgMS4yNSwxLjI1djEyLjQ5OTVjMCwwLjY5MDM2IC0wLjU1OTY0LDEuMjUgLTEuMjUsMS4yNWMtMC42OTAzNiwwIC0xLjI1LC0wLjU1OTY0IC0xLjI1LC0xLjI1ek0yMzYuNDY2NTksMTY1LjAwMDIzaDcuMDcwMzJjLTAuMTI1ODEsLTAuMzY5MDUgLTAuMzEwNDksLTAuNzE1MzIgLTAuNTQ2ODgsLTEuMDI1MzljLTAuMjMyMDcsLTAuMzAzNDQgLTAuNTA4NjMsLTAuNTcwMTIgLTAuODIwMzEsLTAuNzkxYy0xLjI5OTM0LC0wLjkxODY0IC0zLjAzNjYsLTAuOTE4NjQgLTQuMzM1OTQsMGMtMC4zMTE2OCwwLjIyMDg4IC0wLjU4ODI0LDAuNDg3NTYgLTAuODIwMzEsMC43OTFjLTAuMjM2NTcsMC4zMDk5NiAtMC40MjEyNywwLjY1NjI2IC0wLjU0Njg4LDEuMDI1NHpNMjQyLjUwMTc1LDE4OC43NDk3NHYtMTIuNDk5NWMwLC0wLjY5MDM2IDAuNTU5NjQsLTEuMjUgMS4yNSwtMS4yNWMwLjY5MDM2LDAgMS4yNSwwLjU1OTY0IDEuMjUsMS4yNXYxMi40OTk1YzAsMC42OTAzNiAtMC41NTk2NCwxLjI1IC0xLjI1LDEuMjVjLTAuNjkwMzYsMCAtMS4yNSwtMC41NTk2NCAtMS4yNSwtMS4yNXoiIGZpbGw9IiNmODUxNDkiIHN0cm9rZT0iI2Y4NTE0OSIgc3Ryb2tlLXdpZHRoPSIyIi8+PC9nPjwvZz48L3N2Zz48IS0tcm90YXRpb25DZW50ZXI6MjUuNDcyNTc1MDAwMDAwMDk6MjUuNDcyNTY1MDAwMDAwMTc0LS0+" alt="删除"></button>' + '</div>';
                                     } else {
@@ -32592,7 +32969,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                             this._implicitDisplayEntries = visibleEntries;
                             this.resetImplicitDisplayData();
                         }
-                        if (this.isPanning && this.globalPlayState === 0 && !this.isSmoothPanningActive && !this.isCapturingForCache)
+                        if (!this._drawingOrderedScene && this.isPanning && this.globalPlayState === 0 && !this.isSmoothPanningActive && !this.isCapturingForCache)
                             return;
                         const {unitStep} = this.calculateGridStep(cssWidth, cssHeight,75,this.scaleX);
                         const unitStepY=unitStep*this.scaleX/this.scaleY;
@@ -32600,6 +32977,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                             return;
                         if (this.currentUnitStep === 0)
                             this.currentUnitStep = unitStep;
+                        if (!visibleEntries.length) return;
                         const {x: offsetX, y: offsetY} = this.offset;
                         const minXMathVisible = (-offsetX) / this.scaleX;
                         const maxXMathVisible = (cssWidth - offsetX) / this.scaleX;
@@ -35278,12 +35656,7 @@ void main() {
                                     tint: 'theme'
                                 },
 
-                                'portrait-nav-toggle-btn': {
-                                    refrHeight: 24,
-                                    refrAmount: -48,
-                                    blur: 5,
-                                    tint: 'theme'
-                                },
+                                'portrait-nav-toggle-btn': THEME_PILL,
                                 'portrait-collapse-btn': THEME_PILL,
                                 'show-sidebar-btn': THEME_PILL,
                                 'annotation-menu': DEF,
@@ -35480,14 +35853,13 @@ void main() {
                         const plot = document.getElementById('plot-canvas');
                         let bg = '#ffffff';
                         if (plot) {
-                            bg = getComputedStyle(plot).backgroundColor || bg;
+                            bg = getComputedStyle(document.documentElement).getPropertyValue('--canvas-bg-color').trim() || bg;
                         }
                         const sctx = this.sceneCtx;
                         sctx.fillStyle = bg;
                         sctx.fillRect(0, 0, vw, vh);
                         const cc = this.app.canvasContainer.getBoundingClientRect();
-                        ['plot-canvas', 'axis-canvas', 'anno-canvas'].forEach(id => {
-                            const c = document.getElementById(id);
+                        this.app.plotLayers().forEach(c => {
                             if (c && c.width > 0 && c.height > 0) {
                                 sctx.drawImage(c, cc.left * dpr, cc.top * dpr, cc.width * dpr, cc.height * dpr);
                             }
@@ -35949,9 +36321,6 @@ class ArchAsyncDrawing {
         const orderedToggle=document.getElementById('ordered-drawing-toggle');
         orderedToggle.checked=engine.orderedDrawingPreferred;
         orderedToggle.addEventListener('change',()=>{engine.pushSnapshot();engine.setOrderedDrawingEnabled(orderedToggle.checked);});
-        engine.lowPrecisionBufferToggle.addEventListener('change', () => {
-            if (this.active) { this.request(); engine.requestDraw(); }
-        });
         engine.canvas.addEventListener('webglcontextlost', () => this.invalidate());
         engine.canvas.addEventListener('webglcontextrestored', () => { this.clearPackets(); this.request(); });
         this.start();
@@ -36492,7 +36861,7 @@ class ArchAsyncDrawing {
             e.draw3D(); return;
         }
         if(!e.orderedDrawingEnabled){
-            e.drawBatchedScene2D(()=>this.drawBatchedPackets(palette));
+            e.drawBatchedScene2D(()=>this.drawBatchedPackets(palette), this.packets.length > 0);
             return;
         }
         if (this._orderedPacketSource !== this.packets) {
@@ -36631,11 +37000,8 @@ let archInstance = null;
                     const sync = () => {
                         document.documentElement.toggleAttribute('data-app-mode', isApp());
                         document.documentElement.setAttribute('data-app-compatibility', String(getCompatibilityMode()));
-                        for (const id of ['app-auto-update-toggle', 'app-guide-auto-update']) {
-                            const input = document.getElementById(id);
-                            if (input)
-                                input.checked = getAutoUpdate();
-                        }
+                        const autoUpdateInput = document.getElementById('app-auto-update-toggle');
+                        if (autoUpdateInput) autoUpdateInput.checked = getAutoUpdate();
                         const input = document.getElementById('app-compatibility-toggle');
                         if (input)
                             input.checked = getCompatibilityMode();
@@ -36741,11 +37107,11 @@ let archInstance = null;
                         const panel = document.createElement('div');
                         panel.id = 'settings-panel-app';
                         panel.className = 'settings-panel-content';
-                        const addSetting = (id, label, source, comment, value, onChange) => {
+                        const addSetting = (id, label, iconUrl, comment, value, onChange) => {
                             const item = document.createElement('div');
                             item.className = 'settings-item';
                             item.innerHTML = `<div class="settings-item-row"><label for="${id}"><img alt=""> ${label}</label><label class="custom-switch-container"><input type="checkbox" id="${id}"><span class="custom-switch"><span class="custom-switch-track"></span><span class="custom-switch-handle"></span></span></label></div><p class="settings-comment"></p>`;
-                            item.querySelector('img').src = iconFrom(source);
+                            item.querySelector('img').src = iconUrl;
                             item.querySelector('.settings-comment').textContent = comment;
                             const input = item.querySelector('input');
                             input.checked = value;
@@ -36753,179 +37119,66 @@ let archInstance = null;
                             panel.appendChild(item);
                         }
                         ;
-                        addSetting('app-auto-update-toggle', '自动更新', '#nav-btn-about img', '检测到新版本后自动下载并打开安装确认', getAutoUpdate(), setAutoUpdate);
-                        addSetting('app-compatibility-toggle', '设备适配', 'label[for="low-precision-buffer-toggle"] img', '为智能学习终端量身定制的体验', getCompatibilityMode(), setCompatibilityMode);
+                        addSetting('app-auto-update-toggle', '自动更新', iconFrom('#nav-btn-about img'), '检测到新版本后自动下载并打开安装确认', getAutoUpdate(), setAutoUpdate);
+                        addSetting('app-compatibility-toggle', '设备适配', '/arch-assets/arch-device-compatibility.7e21cd23beca9ef3a2381582.svg', '为智能学习终端量身定制的体验', getCompatibilityMode(), setCompatibilityMode);
                         wrapper.appendChild(panel);
                     }
                     ;
                     /* [10.02] 首次启动与升级引导
                      * 渲染引导步骤，等待启动动画并记录引导完成状态。
                      */
-                    const guidePages = [
-                        {
-    "title": "Arch已更新至2.0版本",
-    "subtitle": "由Arch Intelligence强势驱动",
-    "content": "ArchAI模型全面升级，Agent模式上新，复杂任务执行能力大幅提升。",
-    "welcome": true
-},
-                        {
-                                                "title": "统计模式全新登场",
-                                                "image": "/arch-assets/arch-image.c9e4ebb8d4328b8d69b75908.webp",
-                                                "content": "在侧栏上点击“统计”图标即可进入。您可以在表格中输入数据，计算数据的平均数、方差等指标，或对不同组别进行拟合。"
-                        },
-                        {
-                                                "title": "几何功能全面增强",
-                                                "image": "/arch-assets/arch-image.ff6b5186f75e69bd055ed618.webp",
-                                                "content": "现在，你可以在函数，方程/不等式，参数曲线，多边形上描点，可以播放对象点的动画，也可以求解函数、方程等数学对象之间的交点或数学对象的切线。"
-                        },
-                        {
-                                                "title": "参数曲线和参数曲面",
-                                                "content": "参数曲线和参数曲面语法全面更新，仍兼容旧版的语法。参数曲线语法形如(x表达式,y表达式,参数名,下界,上界)，或x=表达式,y=表达式{参数名,下界,上界}。参数曲面语法形如(f(u,v),g(u,v),h(u,v),参数1名称,下界,上界,参数2名称,下界,上界)。"
-                        },
-                        {
-                                                "title": "坐标轴比例现支持调节",
-                                                "image": "/arch-assets/arch-image.124336bb2f78d9280a840a68.webp",
-                                                "content": "现在，您可以调节不同坐标轴的单位长度。点击右下角按钮，或菜单中的“坐标系设置”即可进入调节菜单。在2D坐标系中，您也可以通过在x或y轴上捏合或张开双指进行调节（需关闭“锁定轴比例”）。"
-                        },
-                        {
-                                                "title": "书院，让Arch更多彩",
-                                                "image": "/arch-assets/arch-image.c78f757de4cdee5fa5442fd0.webp",
-                                                "content": "Arch为九个书院量身定制了专属主题。在“设置”--“外观”中，您可以应用这些专属主题。"
-                        },
-                        {
-                                                "title": "性能，风驰电掣",
-                                                "content": "得益于新版的异步绘图引擎，Arch的流畅度显著提升。在“设置”--“性能”页，您可以选择打开“异步绘图”以提高操作流畅度，或关闭“异步绘图”以提高动画播放帧率。对于要求图形渲染顺序严格按照输入顺序的存档，您也可以开启“顺序绘图”，只不过会降低渲染性能。"
-                        },
-                        {
-                                                "title": "时刻保持领先",
-                                                "content": "想不想第一时间用上最新版的Arch？现在就开启自动更新吧！",
-                                                "autoUpdate": true
-                        }
-];
                     const showGuide = () => new Promise(resolve => {
                         const overlay = document.createElement('div');
                         overlay.id = 'arch-app-guide';
-                        overlay.className = 'arch-app-guide-overlay';
+                        overlay.className = 'arch-app-guide-overlay arch-welcome-mode';
                         overlay.innerHTML = '<section class="arch-app-guide-sheet" role="dialog" aria-modal="true" aria-labelledby="arch-app-guide-title" tabindex="-1"></section>';
                         const sheet = overlay.firstElementChild;
                         const previousFocus = document.activeElement;
-                        let page = 0
-                          , finished = false;
-                        let welcomeController = null, welcomeHasPlayed = false;
-                        const clearWelcome = () => {
-                            welcomeController?.dispose(); welcomeController = null;
-                            overlay.classList.remove('arch-welcome-mode');
-                        };
-                        const finish = () => {
-                            if (finished)
-                                return;
-                            finished = true;
-                            clearWelcome();
+                        let finished = false;
 
+                        function finish(enabled) {
+                            if (finished) return;
+                            finished = true;
+                            setAutoUpdate(enabled);
                             write(keys.installedVersion, Math.max(installedVersion() || 0, engine.appVersion));
                             overlay.classList.remove('open');
-                            setTimeout( () => {
+                            setTimeout(() => {
                                 overlay.remove();
-                                if (previousFocus?.isConnected)
-                                    previousFocus.focus();
+                                if (previousFocus?.isConnected) previousFocus.focus();
                                 resolve();
-                            }
-                            , 420);
+                            }, 420);
                         }
-                        ;
-                        const render = () => {
-                            clearWelcome();
-                            sheet.replaceChildren();
-                            if (guidePages[page].welcome) {
-                                overlay.classList.add('arch-welcome-mode');
-                                welcomeController = window.ArchWelcomeIntro.mount(sheet, {
-                                    page: guidePages[page], total: guidePages.length, skipAnimation: welcomeHasPlayed,
-                                    onReady: () => {welcomeHasPlayed = true;},
-                                    onContinue: () => {page++; render();}
-                                });
-                                return;
+
+                        function askForAutoUpdate() {
+                            overlay.classList.remove('arch-welcome-mode');
+                            sheet.innerHTML = '<h2 id="arch-app-guide-title" tabindex="-1">是否开启自动更新？</h2>' +
+                                '<div class="arch-app-guide-actions"><button type="button" data-auto-update="false">不开启</button>' +
+                                '<button type="button" class="primary" data-auto-update="true">开启</button></div>';
+                            for (const button of sheet.querySelectorAll('[data-auto-update]')) {
+                                button.addEventListener('click', () => finish(button.dataset.autoUpdate === 'true'));
                             }
-                            const progress = document.createElement('p');
-                            progress.className = 'arch-app-guide-step';
-                            progress.textContent = `${page + 1} / ${guidePages.length}`;
-                            const title = document.createElement('h2');
-                            title.id = 'arch-app-guide-title';
-                            title.textContent = guidePages[page].title;
-                            const content = document.createElement('div');
-                            content.className = 'arch-app-guide-content';
-                            const current = guidePages[page];
-                            if (current.image) {
-                                const image = document.createElement('img');
-                                image.className = 'arch-app-guide-image';
-                                image.alt = current.title + '示意图';
-                                image.src = current.image;
-                                content.appendChild(image);
-                            }
-                            const text = document.createElement('p');
-                            text.textContent = current.content;
-                            content.appendChild(text);
-                            if (current.autoUpdate) {
-                                const row = document.createElement('div');
-                                row.className = 'arch-app-guide-option settings-item-row';
-                                row.innerHTML = '<label for="app-guide-auto-update">自动更新</label><label class="custom-switch-container"><input type="checkbox" id="app-guide-auto-update"><span class="custom-switch"><span class="custom-switch-track"></span><span class="custom-switch-handle"></span></span></label>';
-                                const input = row.querySelector('input');
-                                input.checked = getAutoUpdate();
-                                input.addEventListener('change', () => setAutoUpdate(input.checked));
-                                content.appendChild(row);
-                            }
-                            const actions = document.createElement('div');
-                            actions.className = 'arch-app-guide-actions';
-                            if (page > 0) {
-                                const back = document.createElement('button');
-                                back.type = 'button';
-                                back.textContent = '返回';
-                                back.addEventListener('click', () => {
-                                    page--;
-                                    render();
-                                }
-                                );
-                                actions.appendChild(back);
-                            }
-                            const next = document.createElement('button');
-                            next.type = 'button';
-                            next.id = 'arch-app-guide-next';
-                            next.className = 'primary';
-                            next.textContent = page < guidePages.length - 1 ? '下一步' : '开始使用';
-                            next.addEventListener('click', () => {
-                                if (page < guidePages.length - 1) {
-                                    page++;
-                                    render();
-                                } else
-                                    finish();
-                            }
-                            );
-                            actions.appendChild(next);
-                            sheet.append(progress, title, content, actions);
-                            next.focus({
-                                preventScroll: true
-                            });
+                            sheet.querySelector('h2').focus({preventScroll:true});
                         }
-                        ;
+
                         overlay.addEventListener('keydown', event => {
-                            if (event.key !== 'Tab')
-                                return;
-                            const controls = [...sheet.querySelectorAll('button,input')].filter(control => !control.disabled && control.getClientRects().length && getComputedStyle(control).visibility !== 'hidden');
-                            if (!controls.length) {event.preventDefault();sheet.focus({preventScroll:true});return;}
-                            if (event.shiftKey && document.activeElement === controls[0]) {
+                            if (event.key !== 'Tab') return;
+                            const buttons = sheet.querySelectorAll('button');
+                            const first = buttons[0], last = buttons[buttons.length - 1];
+                            if (!first) {
                                 event.preventDefault();
-                                controls[controls.length - 1].focus();
-                            } else if (!event.shiftKey && document.activeElement === controls[controls.length - 1]) {
+                            } else if (event.shiftKey && (document.activeElement === first || !document.activeElement.matches('button'))) {
                                 event.preventDefault();
-                                controls[0].focus();
+                                last.focus();
+                            } else if (!event.shiftKey && document.activeElement === last) {
+                                event.preventDefault();
+                                first.focus();
                             }
-                        }
-                        );
+                        });
                         document.body.appendChild(overlay);
-                        render();
+                        window.ArchWelcomeIntro.mount(sheet, askForAutoUpdate);
                         overlay.getBoundingClientRect();
-                        requestAnimationFrame( () => overlay.classList.add('open'));
-                    }
-                    );
+                        requestAnimationFrame(() => overlay.classList.add('open'));
+                    });
                     const afterStartup = () => new Promise(resolve => {
                         if (window.archStartupFinished || !document.getElementById('arch-startup-splash'))
                             resolve();
@@ -39041,13 +39294,15 @@ let archInstance = null;
                             ignorePointerSelector: '#status-pill.z-height-open'
                         });
 
-                        makeRubbable(document.getElementById('keyboard-toggle-btn'), {
-                            maxTranslate: 4,
-                            maxStretch: 0.08,
-                            maxSquash: 0.03,
-                            glowSize: 180,
-                            releaseActions: ['keyboard-toggle-btn']
-                        });
+                        const expressionButtonRub = {
+                            maxTranslate: 4, maxStretch: 0.08, maxSquash: 0.03, glowSize: 180
+                        };
+                        for (const id of ['keyboard-toggle-btn', 'portrait-collapse-btn', 'portrait-nav-toggle-btn']) {
+                            makeRubbable(document.getElementById(id), {
+                                ...expressionButtonRub, releaseActions: [id],
+                                ignorePointerSelector: id === 'portrait-nav-toggle-btn' ? '#sidebar-nav-buttons' : null
+                            });
+                        }
 
                         document.querySelectorAll('.theme-pill-btn').forEach(el => {
                             makeRubbable(el, {
@@ -39060,23 +39315,7 @@ let archInstance = null;
                         }
                         );
 
-                        makeRubbable(document.getElementById('portrait-nav-toggle-btn'), {
-                            ignorePointerSelector: '#sidebar-nav-buttons',
-                            maxTranslate: 4,
-                            maxStretch: 0.08,
-                            maxSquash: 0.03,
-                            glowSize: 180,
-                            releaseSelf: true
-                        });
-                        for (const button of [document.getElementById('portrait-collapse-btn'), showSidebarBtn]) {
-                            makeRubbable(button, {
-                                maxTranslate: 4,
-                                maxStretch: 0.08,
-                                maxSquash: 0.03,
-                                glowSize: 180,
-                                releaseSelf: true
-                            });
-                        }
+                        makeRubbable(showSidebarBtn, {...expressionButtonRub, releaseSelf:true});
 
                         makeRubbable(document.getElementById('plot-actions-pill'), {
                             maxTranslate: 4,
@@ -39982,45 +40221,13 @@ let archInstance = null;
                                 break;
 
                             case 'ArrowUp':
-                                {
-                                    const {x: centerX, y: centerY} = archInstance.getCenteredZoomAnchor2D();
-                                    if (isSmooth && archInstance.performanceModeEnabled) {
-                                        archInstance.startSmoothZooming(1.25, {
-                                            x: centerX,
-                                            y: centerY
-                                        }, 'mouse');
-                                    } else {
-                                        const centerXMath = (centerX - archInstance.offset.x) / archInstance.scaleX;
-                                        const centerYMath = (archInstance.offset.y - centerY) / archInstance.scaleY;
-                                        let newScale = archInstance.scale * zoomFactor;
-                                        newScale = Math.min(archInstance.maxScale, Math.max(archInstance.minScale, newScale));
-                                        archInstance.offset.x = centerX - centerXMath * (newScale * (archInstance.axisScales?.x || 1));
-                                        archInstance.offset.y = centerY + centerYMath * (newScale * (archInstance.axisScales?.y || 1));
-                                        archInstance.scale = newScale;
-                                    }
-                                    handled = true;
-                                    break;
-                                }
-                            case 'ArrowDown':
-                                {
-                                    const {x: centerX, y: centerY} = archInstance.getCenteredZoomAnchor2D();
-                                    if (isSmooth && archInstance.performanceModeEnabled) {
-                                        archInstance.startSmoothZooming(1 / 1.25, {
-                                            x: centerX,
-                                            y: centerY
-                                        }, 'mouse');
-                                    } else {
-                                        const centerXMath = (centerX - archInstance.offset.x) / archInstance.scaleX;
-                                        const centerYMath = (archInstance.offset.y - centerY) / archInstance.scaleY;
-                                        let newScale = archInstance.scale / zoomFactor;
-                                        newScale = Math.min(archInstance.maxScale, Math.max(archInstance.minScale, newScale));
-                                        archInstance.offset.x = centerX - centerXMath * (newScale * (archInstance.axisScales?.x || 1));
-                                        archInstance.offset.y = centerY + centerYMath * (newScale * (archInstance.axisScales?.y || 1));
-                                        archInstance.scale = newScale;
-                                    }
-                                    handled = true;
-                                    break;
-                                }
+                            case 'ArrowDown': {
+                                event.preventDefault();
+                                archInstance.markNavInteraction();
+                                const zoomIn = event.key === 'ArrowUp';
+                                archInstance.stepZoom2D(zoomIn ? zoomFactor : 1/zoomFactor, zoomIn ? 1.25 : 1/1.25);
+                                return;
+                            }
                             }
                             if (handled) {
                                 event.preventDefault();
@@ -40137,75 +40344,22 @@ let archInstance = null;
 
                     if (typeof initFloatingButtons === 'undefined') {
                         const initFloatingButtons = () => {
-                            const zoomInBtn = document.getElementById('zoom-in-btn');
-                            if (zoomInBtn) {
-                                zoomInBtn.onclick = () => {
-                                    if (archInstance) {
-                                        archInstance.markNavInteraction();
-                                        if (archInstance.is3DMode) {
-                                            archInstance.set3DZoomScale(archInstance.scale3D / 1.1);
-                                            archInstance.request3DViewportUpdate(true);
-                                        } else {
-                                            if (archInstance.smoothPanningEnabled && archInstance.performanceModeEnabled && archInstance.globalPlayState === 0) {
-                                                const {x: centerX, y: centerY} = archInstance.getCenteredZoomAnchor2D();
-                                                archInstance.startSmoothZooming(1.5, {
-                                                    x: centerX,
-                                                    y: centerY
-                                                }, 'mouse');
-                                            } else {
-                                                const zoomFactor = 1.1;
-                                                const {x: centerX, y: centerY} = archInstance.getCenteredZoomAnchor2D();
-                                                const centerXMath = (centerX - archInstance.offset.x) / archInstance.scaleX;
-                                                const centerYMath = (archInstance.offset.y - centerY) / archInstance.scaleY;
-                                                let newScale = archInstance.scale * zoomFactor;
-                                                newScale = Math.min(archInstance.maxScale, Math.max(archInstance.minScale, newScale));
-                                                archInstance.offset.x = centerX - centerXMath * (newScale * (archInstance.axisScales?.x || 1));
-                                                archInstance.offset.y = centerY + centerYMath * (newScale * (archInstance.axisScales?.y || 1));
-                                                archInstance.scale = newScale;
-                                            }
-                                        }
-                                        if (!(archInstance.smoothPanningEnabled && archInstance.performanceModeEnabled && archInstance.globalPlayState === 0 && !archInstance.is3DMode)) {
-                                            archInstance.clearPlotData();
-                                        }
+                            for (const id of ['zoom-in-btn','zoom-out-btn']) {
+                                const button = document.getElementById(id);
+                                if (!button) continue;
+                                button.onclick = () => {
+                                    if (!archInstance) return;
+                                    archInstance.markNavInteraction();
+                                    const zoomIn = id === 'zoom-in-btn';
+                                    if (archInstance.is3DMode) {
+                                        archInstance.set3DZoomScale(zoomIn ? archInstance.scale3D/1.1 : archInstance.scale3D*1.1);
+                                        archInstance.request3DViewportUpdate(true);
+                                        archInstance.clearPlotData();
                                         archInstance.requestDraw();
+                                    } else {
+                                        archInstance.stepZoom2D(zoomIn ? 1.1 : 1/1.1, zoomIn ? 1.5 : 1/1.5);
                                     }
-                                }
-                                ;
-                            }
-                            const zoomOutBtn = document.getElementById('zoom-out-btn');
-                            if (zoomOutBtn) {
-                                zoomOutBtn.onclick = () => {
-                                    if (archInstance) {
-                                        archInstance.markNavInteraction();
-                                        if (archInstance.is3DMode) {
-                                            archInstance.set3DZoomScale(archInstance.scale3D * 1.1);
-                                            archInstance.request3DViewportUpdate(true);
-                                        } else {
-                                            if (archInstance.smoothPanningEnabled && archInstance.performanceModeEnabled && archInstance.globalPlayState === 0) {
-                                                const {x: centerX, y: centerY} = archInstance.getCenteredZoomAnchor2D();
-                                                archInstance.startSmoothZooming(1 / 1.5, {
-                                                    x: centerX,
-                                                    y: centerY
-                                                }, 'mouse');
-                                            } else {
-                                                const zoomFactor = 1.1;
-                                                const {x: centerX, y: centerY} = archInstance.getCenteredZoomAnchor2D();
-                                                const centerXMath = (centerX - archInstance.offset.x) / archInstance.scaleX;
-                                                const centerYMath = (archInstance.offset.y - centerY) / archInstance.scaleY;
-                                                let newScale = archInstance.scale / zoomFactor;
-                                                newScale = Math.min(archInstance.maxScale, Math.max(archInstance.minScale, newScale));
-                                                archInstance.offset.x = centerX - centerXMath * (newScale * (archInstance.axisScales?.x || 1));
-                                                archInstance.offset.y = centerY + centerYMath * (newScale * (archInstance.axisScales?.y || 1));
-                                                archInstance.scale = newScale;
-                                            }
-                                        }
-                                        if (!(archInstance.smoothPanningEnabled && archInstance.performanceModeEnabled && archInstance.globalPlayState === 0 && !archInstance.is3DMode)) {
-                                            archInstance.clearPlotData();
-                                        }
-                                        archInstance.requestDraw();
-                                    }
-                                }
-                                ;
+                                };
                             }
                             const zoomCenterBtn = document.getElementById('zoom-center-btn');
                             if (zoomCenterBtn) {

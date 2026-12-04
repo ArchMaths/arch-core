@@ -72,16 +72,6 @@
                 background-color: rgba(255, 255, 255, 0.5);
             }
 
-            @media (prefers-color-scheme: dark) {
-                #arch-startup-wallpaper::after {
-                    background-color: rgba(0, 0, 0, 0.5);
-                }
-
-                #arch-startup-cloud-loading {
-                    color: #fff;
-                }
-            }
-
             .arch-wallpaper-row {
                 display: grid;
                 grid-auto-flow: column;
@@ -2431,7 +2421,7 @@
                 color: var(--button-on-color, var(--on-add-color, var(--add-btn-text-color))) !important;
             }
 
-            .main-ui-btn-color:hover {
+            .main-ui-btn-color:not(:where(#keyboard-toggle-btn)):hover {
                 filter: brightness(0.9);
             }
 
@@ -3456,7 +3446,7 @@
                 background-color: var(--sidebar-solid-bg-color) !important;
             }
 
-            :root[data-transparency-enabled="false"] .geo-btn, :root[data-transparency-enabled="false"] .code-panel-actions .btn, :root[data-transparency-enabled="false"] #keyboard-toggle-btn, :root[data-transparency-enabled="false"] .rub-pill, :root[data-transparency-enabled="false"] #view-mode-toggle-circle, :root[data-transparency-enabled="false"] #reset-view-btn, :root[data-transparency-enabled="false"] #annotation-split-btn {
+            :root[data-transparency-enabled="false"] .geo-btn, :root[data-transparency-enabled="false"] .code-panel-actions .btn, :root[data-transparency-enabled="false"] :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn), :root[data-transparency-enabled="false"] .rub-pill, :root[data-transparency-enabled="false"] #view-mode-toggle-circle, :root[data-transparency-enabled="false"] #reset-view-btn, :root[data-transparency-enabled="false"] #annotation-split-btn {
                 background-color: var(--floating-surface-solid-color, var(--entry-item-bg-color)) !important;
                 backdrop-filter: none !important;
                 -webkit-backdrop-filter: none !important;
@@ -3489,7 +3479,7 @@
                 background: var(--sidebar-solid-bg-color) !important;
             }
 
-            :root[data-transparency-enabled="false"] :is(#sidebar-background, #keyboard-toggle-btn, .theme-pill-btn, #keyboard, .rub-pill, .floating-pill-container, #show-sidebar-btn, .top-right-menu-toggle, .top-right-menu-dropdown, :is(#ai-chat-panel,#arch-guide-panel)) {
+            :root[data-transparency-enabled="false"] :is(#sidebar-background, #keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn, .theme-pill-btn, #keyboard, .rub-pill, .floating-pill-container, #show-sidebar-btn, .top-right-menu-toggle, .top-right-menu-dropdown, :is(#ai-chat-panel,#arch-guide-panel)) {
                 border: 1px solid var(--ui-surface-border-color) !important;
             }
 
@@ -3499,14 +3489,14 @@
                 -webkit-backdrop-filter: none !important;
             }
 
-            :root[data-immersive-strong] #sidebar-background, :root[data-immersive-strong] :is(#keyboard-toggle-btn, #arch-settings-btn, #arch-logout-btn, .theme-pill-btn), :root[data-immersive-strong] #keyboard, :root[data-immersive-strong] .rub-pill, :root[data-immersive-strong] :is(.floating-pill-container, #show-sidebar-btn), :root[data-immersive-strong] .top-right-menu-toggle, :root[data-immersive-strong] .top-right-menu-dropdown, :root[data-immersive-strong] :is(#ai-chat-panel,#arch-guide-panel) {
+            :root[data-immersive-strong] #sidebar-background, :root[data-immersive-strong] :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn, #arch-settings-btn, #arch-logout-btn, .theme-pill-btn), :root[data-immersive-strong] #keyboard, :root[data-immersive-strong] .rub-pill, :root[data-immersive-strong] :is(.floating-pill-container, #show-sidebar-btn), :root[data-immersive-strong] .top-right-menu-toggle, :root[data-immersive-strong] .top-right-menu-dropdown, :root[data-immersive-strong] :is(#ai-chat-panel,#arch-guide-panel) {
                 backdrop-filter: var(--arch-pill-backdrop, blur(10px) saturate(180%)) !important;
                 -webkit-backdrop-filter: var(--arch-pill-backdrop, blur(10px) saturate(180%)) !important;
                 border: 1px solid var(--ui-surface-border-color) !important;
                 box-shadow: var(--arch-pill-shadow, inset 0 1px 2px rgba(255, 255, 255, 0.65), inset 0 0 6px rgba(255, 255, 255, 0.28), 0 8px 32px rgba(0, 0, 0, 0.18)) !important;
             }
 
-            :root[data-immersive-strong][data-theme="dark"] #sidebar-background, :root[data-immersive-strong][data-theme="dark"] :is(#keyboard-toggle-btn, #arch-settings-btn, #arch-logout-btn, .theme-pill-btn), :root[data-immersive-strong][data-theme="dark"] #keyboard, :root[data-immersive-strong][data-theme="dark"] .rub-pill, :root[data-immersive-strong][data-theme="dark"] :is(.floating-pill-container, #show-sidebar-btn), :root[data-immersive-strong][data-theme="dark"] .top-right-menu-toggle, :root[data-immersive-strong][data-theme="dark"] .top-right-menu-dropdown, :root[data-immersive-strong][data-theme="dark"] :is(#ai-chat-panel,#arch-guide-panel) {
+            :root[data-immersive-strong][data-theme="dark"] #sidebar-background, :root[data-immersive-strong][data-theme="dark"] :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn, #arch-settings-btn, #arch-logout-btn, .theme-pill-btn), :root[data-immersive-strong][data-theme="dark"] #keyboard, :root[data-immersive-strong][data-theme="dark"] .rub-pill, :root[data-immersive-strong][data-theme="dark"] :is(.floating-pill-container, #show-sidebar-btn), :root[data-immersive-strong][data-theme="dark"] .top-right-menu-toggle, :root[data-immersive-strong][data-theme="dark"] .top-right-menu-dropdown, :root[data-immersive-strong][data-theme="dark"] :is(#ai-chat-panel,#arch-guide-panel) {
                 border: 1px solid var(--ui-surface-border-color) !important;
                 box-shadow: var(--arch-pill-shadow, inset 0 1px 2px rgba(0, 0, 0, 0.65), inset 0 0 6px rgba(0, 0, 0, 0.3), 0 8px 32px rgba(0, 0, 0, 0.4)) !important;
             }
@@ -3521,7 +3511,7 @@
                 background-color: rgba(30, 30, 30, 0.4);
             }
 
-            :root[data-immersive-ultra][data-immersive-ultra] .top-right-menu-toggle, :root[data-immersive-ultra][data-immersive-ultra] .top-right-menu-dropdown, :root[data-immersive-ultra][data-immersive-ultra] #zoom-pill, :root[data-immersive-ultra][data-immersive-ultra] :is(#status-pill, #show-sidebar-btn):not(.lg-glass-fallback), :root[data-immersive-ultra][data-immersive-ultra] :is(#keyboard-toggle-btn, .theme-pill-btn):not(.lg-glass-fallback), :root[data-immersive-ultra][data-immersive-ultra] #plot-actions-pill, :root[data-immersive-ultra][data-immersive-ultra] #code-pill, :root[data-immersive-ultra][data-immersive-ultra] #code-editor-pill, :root[data-immersive-ultra][data-immersive-ultra] :is(#geometry-interaction-prompt, .arch-archive-download-island), :root[data-immersive-ultra][data-immersive-ultra] #portrait-nav-toggle-btn, :root[data-immersive-ultra][data-immersive-ultra] #portrait-collapse-btn:not(.lg-glass-fallback), :root[data-immersive-ultra][data-immersive-ultra] #annotation-menu {
+            :root[data-immersive-ultra][data-immersive-ultra] .top-right-menu-toggle, :root[data-immersive-ultra][data-immersive-ultra] .top-right-menu-dropdown, :root[data-immersive-ultra][data-immersive-ultra] #zoom-pill, :root[data-immersive-ultra][data-immersive-ultra] :is(#status-pill, #show-sidebar-btn):not(.lg-glass-fallback), :root[data-immersive-ultra][data-immersive-ultra] :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn, .theme-pill-btn):not(.lg-glass-fallback), :root[data-immersive-ultra][data-immersive-ultra] #plot-actions-pill, :root[data-immersive-ultra][data-immersive-ultra] #code-pill, :root[data-immersive-ultra][data-immersive-ultra] #code-editor-pill, :root[data-immersive-ultra][data-immersive-ultra] :is(#geometry-interaction-prompt, .arch-archive-download-island), :root[data-immersive-ultra][data-immersive-ultra] #annotation-menu {
                 background-color: var(--arch-glass-background, transparent) !important;
                 backdrop-filter: none !important;
                 -webkit-backdrop-filter: none !important;
@@ -3616,7 +3606,7 @@
                 opacity: 0.8;
             }
 
-            :root[data-immersive-ultra][data-immersive-ultra] #keyboard-toggle-btn:not(.lg-glass-fallback)::after, :root[data-immersive-ultra][data-immersive-ultra] #plot-actions-pill::after, :root[data-immersive-ultra][data-immersive-ultra] #code-pill::after, :root[data-immersive-ultra][data-immersive-ultra] #code-editor-pill::after, :root[data-immersive-ultra][data-immersive-ultra] .top-right-menu-toggle::after, :root[data-immersive-ultra][data-immersive-ultra] .top-right-menu-dropdown::after, :root[data-immersive-ultra][data-immersive-ultra] #zoom-pill::after, :root[data-immersive-ultra][data-immersive-ultra] #status-pill::after {
+            :root[data-immersive-ultra][data-immersive-ultra] :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn):not(.lg-glass-fallback)::after, :root[data-immersive-ultra][data-immersive-ultra] #plot-actions-pill::after, :root[data-immersive-ultra][data-immersive-ultra] #code-pill::after, :root[data-immersive-ultra][data-immersive-ultra] #code-editor-pill::after, :root[data-immersive-ultra][data-immersive-ultra] .top-right-menu-toggle::after, :root[data-immersive-ultra][data-immersive-ultra] .top-right-menu-dropdown::after, :root[data-immersive-ultra][data-immersive-ultra] #zoom-pill::after, :root[data-immersive-ultra][data-immersive-ultra] #status-pill::after {
                 content: '';
                 position: absolute;
                 top: 0;
@@ -3629,15 +3619,15 @@
                 pointer-events: none;
             }
 
-            :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #keyboard-toggle-btn:not(.lg-glass-fallback)::after, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #plot-actions-pill::after, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #code-pill::after, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #code-editor-pill::after, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] .top-right-menu-toggle::after, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] .top-right-menu-dropdown::after, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #zoom-pill::after, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #status-pill::after {
+            :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn):not(.lg-glass-fallback)::after, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #plot-actions-pill::after, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #code-pill::after, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #code-editor-pill::after, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] .top-right-menu-toggle::after, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] .top-right-menu-dropdown::after, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #zoom-pill::after, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #status-pill::after {
                 background-color: rgba(0, 0, 0, 0.6);
             }
 
-            :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] .top-right-menu-toggle, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] .top-right-menu-dropdown, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #zoom-pill, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #status-pill, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #keyboard-toggle-btn, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #plot-actions-pill, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #code-pill, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #code-editor-pill, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] :is(#geometry-interaction-prompt, .arch-archive-download-island), :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #portrait-nav-toggle-btn, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] :is(#portrait-collapse-btn, #show-sidebar-btn, #arch-settings-btn, #arch-logout-btn), :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #annotation-menu {
+            :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] .top-right-menu-toggle, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] .top-right-menu-dropdown, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #zoom-pill, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #status-pill, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn), :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #plot-actions-pill, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #code-pill, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #code-editor-pill, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] :is(#geometry-interaction-prompt, .arch-archive-download-island), :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] :is(#show-sidebar-btn, #arch-settings-btn, #arch-logout-btn), :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #annotation-menu {
                 box-shadow: 0 8px 32px rgba(255, 255, 255, 0.4) !important;
             }
 
-            :root[data-glow-fallback][data-theme="dark"] .top-right-menu-toggle, :root[data-glow-fallback][data-theme="dark"] .top-right-menu-dropdown, :root[data-glow-fallback][data-theme="dark"] #zoom-pill, :root[data-glow-fallback][data-theme="dark"] #status-pill, :root[data-glow-fallback][data-theme="dark"] #keyboard-toggle-btn, :root[data-glow-fallback][data-theme="dark"] #plot-actions-pill, :root[data-glow-fallback][data-theme="dark"] #code-pill, :root[data-glow-fallback][data-theme="dark"] #code-editor-pill, :root[data-glow-fallback][data-theme="dark"] :is(#geometry-interaction-prompt, .arch-archive-download-island), :root[data-glow-fallback][data-theme="dark"] #portrait-nav-toggle-btn, :root[data-glow-fallback][data-theme="dark"] :is(#portrait-collapse-btn, #show-sidebar-btn, #arch-settings-btn, #arch-logout-btn), :root[data-glow-fallback][data-theme="dark"] #annotation-menu {
+            :root[data-glow-fallback][data-theme="dark"] .top-right-menu-toggle, :root[data-glow-fallback][data-theme="dark"] .top-right-menu-dropdown, :root[data-glow-fallback][data-theme="dark"] #zoom-pill, :root[data-glow-fallback][data-theme="dark"] #status-pill, :root[data-glow-fallback][data-theme="dark"] :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn), :root[data-glow-fallback][data-theme="dark"] #plot-actions-pill, :root[data-glow-fallback][data-theme="dark"] #code-pill, :root[data-glow-fallback][data-theme="dark"] #code-editor-pill, :root[data-glow-fallback][data-theme="dark"] :is(#geometry-interaction-prompt, .arch-archive-download-island), :root[data-glow-fallback][data-theme="dark"] :is(#show-sidebar-btn, #arch-settings-btn, #arch-logout-btn), :root[data-glow-fallback][data-theme="dark"] #annotation-menu {
                 box-shadow: 0 8px 32px rgba(255, 255, 255, 0.4) !important;
             }
 
@@ -3722,22 +3712,22 @@
                 z-index: 10;
             }
 
-            #keyboard-toggle-btn {
+            :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn) {
                 background-color: var(--keyboard-toggle-bg-color, rgba(255, 255, 255, 0.65)) !important;
             }
 
-            :root[data-theme="dark"] #keyboard-toggle-btn {
+            :root[data-theme="dark"] :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn) {
                 background-color: var(--keyboard-toggle-bg-color, rgba(30, 30, 30, 0.6)) !important;
             }
 
-            :is(#keyboard-toggle-btn, #arch-settings-btn, #arch-logout-btn, .theme-pill-btn) {
+            :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn, #arch-settings-btn, #arch-logout-btn, .theme-pill-btn) {
                 backdrop-filter: var(--arch-pill-backdrop, blur(20px) saturate(180%));
                 -webkit-backdrop-filter: var(--arch-pill-backdrop, blur(20px) saturate(180%));
                 border: 1px solid var(--ui-surface-border-color);
                 box-shadow: var(--arch-pill-shadow, 0 8px 32px 0 rgba(31, 38, 135, 0.15));
             }
 
-            :root[data-theme="dark"] :is(#keyboard-toggle-btn, #arch-settings-btn, #arch-logout-btn, .theme-pill-btn) {
+            :root[data-theme="dark"] :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn, #arch-settings-btn, #arch-logout-btn, .theme-pill-btn) {
                 box-shadow: var(--arch-pill-shadow, 0 8px 32px 0 rgba(0, 0, 0, 0.4));
             }
 
@@ -3746,22 +3736,22 @@
                 -webkit-backdrop-filter: none;
             }
 
-            #keyboard-toggle-btn:hover {
+            :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn):hover {
                 box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.15);
                 transform: none;
                 border-color: var(--ui-surface-border-color);
             }
 
-            #keyboard-toggle-btn:active {
+            :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn):active {
                 transform: none;
                 box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.15);
             }
 
-            :root[data-theme="dark"] #keyboard-toggle-btn {
+            :root[data-theme="dark"] :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn) {
                 color: #e0e0e0 !important;
             }
 
-            :root[data-theme="dark"] #keyboard-toggle-btn:hover {
+            :root[data-theme="dark"] :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn):hover {
                 border-color: var(--ui-surface-border-color);
                 box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.4);
             }
@@ -3851,33 +3841,6 @@
                 bottom: 30px;
                 right: 20px;
                 z-index: 1006;
-                background-color: rgba(255, 255, 255, 0.65) !important;
-                backdrop-filter: blur(20px) saturate(180%);
-                -webkit-backdrop-filter: blur(20px) saturate(180%);
-                border: 1px solid rgba(255, 255, 255, 0.6);
-                box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-                transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), background-color 0.2s, box-shadow 0.4s ease;
-            }
-
-            :root[data-theme="dark"] #portrait-nav-toggle-btn {
-                background-color: rgba(30, 30, 30, 0.6) !important;
-                border: 1px solid rgba(255, 255, 255, 0.1);
-                box-shadow: 0 4px 12px rgba(0,0,0,0.4);
-            }
-
-            #portrait-nav-toggle-btn, #portrait-nav-toggle-btn:hover, #portrait-nav-toggle-btn:active {
-                transform: none !important;
-                animation: none !important;
-            }
-
-            #portrait-nav-toggle-btn:active {
-                background-color: rgba(255, 255, 255, 0.8) !important;
-                box-shadow: 0 0 30px rgba(255, 255, 255, 0.55), 0 0 60px rgba(255, 255, 255, 0.2), 0 4px 12px rgba(0,0,0,0.15);
-            }
-
-            :root[data-theme="dark"] #portrait-nav-toggle-btn:active {
-                background-color: rgba(60, 60, 60, 0.75) !important;
-                box-shadow: 0 0 30px rgba(255, 255, 255, 0.25), 0 0 60px rgba(255, 255, 255, 0.08), 0 4px 12px rgba(0,0,0,0.4);
             }
 
             #portrait-nav-toggle-btn > img {
@@ -5583,7 +5546,6 @@
             }
 
             :is(#portrait-collapse-btn, #show-sidebar-btn) {
-                --sidebar-toggle-background: rgba(255, 255, 255, 0.65);
                 display: none;
                 position: fixed;
                 width: 52px;
@@ -5592,37 +5554,31 @@
                 left: 20px;
                 z-index: 1004;
                 border-radius: 50%;
-                background-color: var(--sidebar-toggle-background) !important;
-                box-shadow: 0 4px 12px rgba(0,0,0,0.15);
                 justify-content: center;
                 align-items: center;
+            }
+
+            #show-sidebar-btn {
+                --sidebar-toggle-background: rgba(255, 255, 255, 0.65);
+                background-color: var(--sidebar-toggle-background) !important;
+                box-shadow: 0 4px 12px rgba(0,0,0,0.15);
                 transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.4s ease;
             }
 
-            #portrait-collapse-btn {
-                backdrop-filter: blur(20px) saturate(180%);
-                -webkit-backdrop-filter: blur(20px) saturate(180%);
-                border: 1px solid rgba(255, 255, 255, 0.6);
-            }
-
-            :root[data-theme="dark"] :is(#portrait-collapse-btn, #show-sidebar-btn) {
+            :root[data-theme="dark"] #show-sidebar-btn {
                 --sidebar-toggle-background: rgba(30, 30, 30, 0.6);
-            }
-
-            :root[data-theme="dark"] #portrait-collapse-btn {
-                border: 1px solid rgba(255, 255, 255, 0.1);
             }
 
             body.portrait-mode #portrait-collapse-btn {
                 display: flex;
             }
 
-            :is(#portrait-collapse-btn, #show-sidebar-btn):active {
+            #show-sidebar-btn:active {
                 animation: pill-squish 0.28s ease-out forwards;
                 box-shadow: 0 0 30px rgba(255, 255, 255, 0.55), 0 0 60px rgba(255, 255, 255, 0.2), 0 4px 12px rgba(0,0,0,0.15);
             }
 
-            :root[data-theme="dark"] :is(#portrait-collapse-btn, #show-sidebar-btn):active {
+            :root[data-theme="dark"] #show-sidebar-btn:active {
                 box-shadow: 0 0 30px rgba(255, 255, 255, 0.25), 0 0 60px rgba(255, 255, 255, 0.08), 0 4px 12px rgba(0,0,0,0.4);
             }
 
@@ -5630,13 +5586,13 @@
                 filter: invert(1);
             }
 
-            :is(#portrait-nav-toggle-btn, #portrait-collapse-btn, #show-sidebar-btn).rubbable {
+            #show-sidebar-btn.rubbable {
                 touch-action: none;
                 transform: translate(var(--rub-tx, 0px), var(--rub-ty, 0px)) scale(calc(var(--press-scale, 1) * var(--rub-sx, 1)), calc(var(--press-scale, 1) * var(--rub-sy, 1)));
                 transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), transform var(--arch-release-timing);
             }
 
-            :is(#portrait-nav-toggle-btn, #portrait-collapse-btn, #show-sidebar-btn).rubbable.rubbing {
+            #show-sidebar-btn.rubbable.rubbing {
                 --press-scale: 1.1;
                 transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), transform var(--arch-press-timing);
             }
@@ -5645,8 +5601,6 @@
                 border-radius: 26px;
                 padding: 0;
                 overflow: hidden;
-                transform-origin: center bottom;
-                transition: height 0.3s ease, background-color 0.2s, box-shadow 0.4s ease, transform var(--arch-release-timing);
             }
 
             body.portrait-mode #portrait-nav-toggle-btn.active {
@@ -5727,7 +5681,6 @@
             }
 
             body.portrait-mode #portrait-nav-toggle-btn.active.rubbable {
-                transform: none;
                 touch-action: pan-y;
             }
 
@@ -6027,13 +5980,13 @@
                 transition: box-shadow 0.3s ease, background-color 0.3s ease, width 0.1s ease-out, transform 0.08s ease-out;
             }
 
-            #keyboard-toggle-btn.rubbable, #keyboard-toggle-btn.rubbable:hover, #keyboard-toggle-btn.rubbable:active, .rub-pill.rubbable, .rub-pill.rubbable:hover, .rub-pill.rubbable:active, .blue-pill-btn.rubbable, .blue-pill-btn.rubbable:hover, .blue-pill-btn.rubbable:active, .purple-pill-btn.rubbable, .purple-pill-btn.rubbable:hover, .purple-pill-btn.rubbable:active, .theme-pill-btn.rubbable {
+            :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn).rubbable, :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn).rubbable:hover, :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn).rubbable:active, .rub-pill.rubbable, .rub-pill.rubbable:hover, .rub-pill.rubbable:active, .blue-pill-btn.rubbable, .blue-pill-btn.rubbable:hover, .blue-pill-btn.rubbable:active, .purple-pill-btn.rubbable, .purple-pill-btn.rubbable:hover, .purple-pill-btn.rubbable:active, .theme-pill-btn.rubbable {
                 touch-action: none;
                 transform: translate(var(--rub-tx, 0px), var(--rub-ty, 0px)) scale(calc(var(--press-scale, 1) * var(--rub-sx, 1)), calc(var(--press-scale, 1) * var(--rub-sy, 1)));
                 transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), transform var(--arch-release-timing);
             }
 
-            #keyboard-toggle-btn.rubbable.rubbing, .rub-pill.rubbable.rubbing, .blue-pill-btn.rubbable.rubbing, .purple-pill-btn.rubbable.rubbing, .theme-pill-btn.rubbable.rubbing {
+            :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn).rubbable.rubbing, .rub-pill.rubbable.rubbing, .blue-pill-btn.rubbable.rubbing, .purple-pill-btn.rubbable.rubbing, .theme-pill-btn.rubbable.rubbing {
                 --press-scale: 1.1;
                 transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), transform var(--arch-press-timing);
             }
@@ -7775,79 +7728,11 @@
                 color: #fff;
             }
 
-            .arch-app-guide-step {
-                margin: 0 0 12px;
-                flex-shrink: 0;
-                font-size: 13px;
-                opacity: 0.55;
-            }
-
             .arch-app-guide-sheet h2 {
                 flex-shrink: 0;
                 margin: 0 0 18px;
                 font-size: 30px;
                 line-height: 1.25;
-            }
-
-            .arch-app-guide-content {
-                flex: 1 1 0;
-                min-height: 0;
-                overflow-y: auto;
-                overscroll-behavior: contain;
-                touch-action: pan-y;
-                line-height: 1.75;
-            }
-
-            .arch-app-guide-image {
-                display: block;
-                width: auto;
-                height: auto;
-                max-width: 100%;
-                max-height: 220px;
-                object-fit: contain;
-                margin: 0 auto 18px;
-                border-radius: 18px;
-                background: #fff;
-                filter: none !important;
-            }
-
-            .arch-app-guide-content p {
-                margin: 0 0 16px;
-            }
-
-            .arch-app-guide-content ul {
-                padding-left: 22px;
-                margin: 12px 0;
-            }
-
-            .arch-app-guide-option {
-                display: flex;
-                align-items: center;
-                justify-content: flex-start;
-                gap: 30px;
-                margin-top: 28px;
-                padding: 18px 0;
-            }
-
-            .arch-app-guide-option > label {
-                flex: 0 0 auto;
-                margin: 0;
-            }
-
-            .arch-app-guide-option .custom-switch-container {
-                width: 50px;
-                height: 28px;
-            }
-
-            .arch-app-guide-option .custom-switch-container .custom-switch-handle {
-                width: 22px;
-                height: 22px;
-                left: 3px;
-                bottom: 3px;
-            }
-
-            .arch-app-guide-option .custom-switch-container input[type="checkbox"]:checked + .custom-switch .custom-switch-handle {
-                transform: translateX(22px);
             }
 
             .arch-app-guide-actions {

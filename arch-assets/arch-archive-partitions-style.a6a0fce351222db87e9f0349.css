@@ -2,7 +2,7 @@
 
 .file-saves-col { min-width: 0; }
 .fp-partition-strip { display: flex; align-items: center; min-width: 0; width: 100%; margin: 2px 0 8px; flex: 0 0 auto; }
-#fp-partition-buttons { display: flex; align-items: center; gap: 9px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; min-width: 0; padding: 5px 0; flex: 1; -webkit-overflow-scrolling: touch; }
+#fp-partition-buttons { display: flex; align-items: center; gap: 9px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; min-width: 0; padding: 5px 8px 12px; flex: 1; -webkit-overflow-scrolling: touch; }
 #fp-partition-buttons::-webkit-scrollbar { display: none; }
 .fp-partition-btn {
     appearance: none; flex: 0 0 auto; border: 2px solid transparent; border-radius: 999px;
@@ -12,7 +12,14 @@
     opacity: 1 !important; filter: none !important; backdrop-filter: none !important; text-shadow: none !important;
 }
 .fp-partition-btn::before, .fp-partition-btn::after { display: none !important; }
-.fp-partition-btn[aria-pressed="true"] { border-color: var(--arch-partition-selected-border, #000); box-shadow: inset 0 0 0 1px var(--partition-color, #515867); }
+.fp-partition-btn[aria-pressed="true"] {
+    border-color: var(--arch-partition-selected-border, #000);
+    transform: scale(1.1);
+    box-shadow: inset 0 0 0 1px var(--partition-color, #515867), 0 5px 9px -3px var(--partition-color, #515867);
+}
+@media (prefers-reduced-motion: no-preference) {
+    .fp-partition-btn { transition: transform .16s ease-out, box-shadow .16s ease-out; }
+}
 :root[data-theme="dark"] .fp-partition-btn[aria-pressed="true"] { border-color: #fff; }
 .fp-partition-btn:focus-visible { outline: 2px solid var(--text-color-default, #334155); outline-offset: 2px; }
 .fp-partition-label { color: var(--text-color-subtle, #888); font-size: 12px; margin-top: 4px; }
@@ -44,8 +51,20 @@
 .arch-partition-choice-field { margin: 0; padding: 0; min-width: 0; border: 0; }
 .arch-partition-choice-field legend { padding: 0; margin-bottom: 8px; font-size: 13px; font-weight: 600; }
 .arch-partition-choices { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 2px 0; }
-.arch-partition-choices .fp-partition-btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-.cloud-upload-modal:has(.arch-partition-choices) { max-height: 90dvh; overflow-y: auto; }
+.arch-partition-choices .fp-partition-btn { max-width: 90.9%; white-space: normal; overflow-wrap: anywhere; }
+.cloud-upload-modal:has(> .cloud-upload-fields) { max-height: 90dvh; overflow-y: auto; }
+.cloud-upload-fields { display: flex; flex-direction: column; gap: 16px; }
+.cloud-upload-details { display: contents; }
+.cloud-upload-details > .arch-partition-controls { order: 1; }
+#cloud-contest-area { min-width: 0; margin: 2px 0 8px; text-align: left; }
+#cloud-upload-remark { resize: none; }
+
+@media (orientation: landscape) {
+    .cloud-upload-modal:has(> .cloud-upload-fields) { width: 720px; padding-block: 18px; gap: 12px; }
+    .cloud-upload-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 24px; }
+    .cloud-upload-details { display: grid; gap: 12px; min-width: 0; }
+    .cloud-upload-fields .arch-partition-controls, #cloud-contest-area { margin: 0; }
+}
 .arch-cloud-remark-count { text-align: right; font-size: 11px; color: var(--text-color-subtle, #888); }
 .arch-cloud-remark-count.over-limit { color: #db4545; }
 .cloud-save-remark { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-color-subtle, #888); font-size: 13px; line-height: 1.5; }

@@ -1,4 +1,7 @@
-/* Arch Dev Tools 源码注释 · 异步计算。复用表达式和依赖，将统计、采样与顶点数据交回主页面。 · SHA-256 7fce443ed470b16abbfa2443a6bf126cea51bee6ba8b3387eb752b51428afc65 */
+if (typeof globalThis.requestAnimationFrame !== 'function') {
+    globalThis.requestAnimationFrame = callback => setTimeout(() => callback(performance.now()), 1000 / 60);
+    globalThis.cancelAnimationFrame = handle => clearTimeout(handle);
+}
 
 /* Worker adapter for the existing Arch numerical and tessellation code.
  * This prelude runs before the shared engine definitions. No browser objects,
@@ -304,7 +307,6 @@ globalThis.__archAsyncStart = async function () {
                 entry.sliceAxis,entry.sliceVal,entry.isSelected,entry.lineDash,entry.isLocked,entry.dragEnabled,
                 entry.locked,entry.playState]);
         }
-        /* 开发索引 reconcileEntries · 观察 worker 输入的定义、样式与缓存键，复用仍有效的条目。 */
         function reconcileEntries(incoming) {
             const previous = new Map((engine.entries || []).map(entry=>[identifier(entry),entry]));
             const definitions = new Map(), styles = new Map(), restyle = new Set();
@@ -500,7 +502,6 @@ globalThis.__archAsyncStart = async function () {
             return size;
         }
 
-        /* 开发索引 compute · 异步 worker 的批量计算入口，把采样和几何数据传回主线程。 */
         async function compute(message) {
             const started=performance.now(), packets2D=[];
             currentWork={parsed:0,compiled:[],geometry:[],variables:[],pointLists:[],graphBuilds:0,meshEntries:[],parameterSamples:[],parameterCacheHits:[]};
