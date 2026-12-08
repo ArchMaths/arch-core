@@ -1,0 +1,153 @@
+@font-face {
+    font-family: Arch Math;
+    src: url("./mathjax/MathJax_Main-Regular.woff") format("woff");
+    font-display: swap;
+}
+/* A formula has its own horizontal viewport. Intrinsic SVG dimensions
+   determine row height and never feed back into the sidebar width. */
+.arch-formula {
+    display: inline-block;
+    box-sizing: border-box;
+    max-width: 100%;
+    vertical-align: middle;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    white-space: nowrap;
+    font: normal var(--arch-formula-size,18px)/1.25 "Arch Math", serif;
+    scrollbar-width: none;
+}
+.arch-formula > svg { display: block; max-width: none; max-height: none; }
+#entry-list { touch-action: pan-x pan-y; }
+.arch-formula-placeholder { display: inline-block; height: 1.4em; }
+.arch-points { display: inline-block; padding-block: .12em; }
+.arch-points .arch-formula, .arch-definition .arch-formula { max-width: none; overflow: visible; }
+.entry-item .entry-text-area > div:has(.arch-formula),
+.entry-item .geometry-expression:has(.arch-formula) {
+    display: block;
+    max-height: none !important;
+    line-clamp: unset;
+    -webkit-line-clamp: unset;
+    padding-block: .15em;
+}
+.entry-text-area:has(.arch-formula) { min-width: 0; }
+.entry-text-area:has(.arch-formula) .entry-value { font: normal 18px "Arch Math", serif; }
+arch-math-scroll { display: inline-block; max-width: 100%; min-width: 0; vertical-align: middle; }
+arch-math-scroll[hidden], .math-scroll-track[hidden], #keyboard-raw[hidden] { display:none; }
+arch-math-scroll > .arch-formula { display:block; }
+.arch-formula::-webkit-scrollbar, #keyboard-formula::-webkit-scrollbar, #keyboard-input-display::-webkit-scrollbar { display:none; }
+#keyboard {
+    --keyboard-input-base-height:36px;
+    --arch-formula-size:27px;
+    bottom:calc(5px + var(--keyboard-bottom-inset,0px));
+    box-sizing:border-box;
+    max-height:var(--keyboard-room,80dvh);
+    min-height:0;
+}
+#keyboard-input-display {
+    display:grid; grid-template-columns:minmax(0,1fr); align-items:center;
+    height:auto; min-height:var(--keyboard-input-base-height); overflow:hidden; scrollbar-width:none;
+}
+#keyboard-raw-field,#keyboard-graph-field { grid-column:1; grid-row:1; }
+#keyboard.arch-typeset #keyboard-input-display:has(#keyboard-literal-preview:not(:empty)) {
+    max-height:var(--keyboard-field-limit,100vh); overflow-y:auto;
+}
+#keyboard.arch-typeset .keyboard-buttons-panel { flex:none; }
+#keyboard.arch-typeset #keyboard-input-display {
+    min-height:min(calc(1.2 * var(--keyboard-input-base-height)),var(--keyboard-field-limit,100vh));
+}
+#keyboard-raw-field { display:block; width:100%; }
+#keyboard-raw-field[hidden] { display:none; }
+#keyboard-raw { display:block; width:100%; white-space:nowrap; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; }
+#keyboard-raw::-webkit-scrollbar { display:none; }
+.math-scroll-track {
+    display:block; position:relative; width:100%; height:10px;
+    background:transparent; cursor:pointer; touch-action:none; user-select:none;
+}
+.math-scroll-track::before,.math-scroll-thumb {
+    position:absolute; left:0; top:3px; height:4px; border-radius:4px; background:currentColor;
+}
+.math-scroll-track::before { content:""; width:100%; opacity:.15; }
+.math-scroll-thumb { display:block; opacity:.55; cursor:grab; }
+.math-scroll-indicator, .math-scroll-indicator .math-scroll-thumb { pointer-events:none; cursor:inherit; }
+.math-scroll-indicator::before { content:none; }
+.math-scroll-track:active .math-scroll-thumb { cursor:grabbing; opacity:.85; }
+#keyboard-input-display.graphical {
+    height:auto; line-height:normal; padding:0 9px;
+    display:grid; align-items:center; overflow:hidden;
+}
+#keyboard-graph-field { width:100%; --math-track-height:0px; }
+#keyboard-graph-field:has(.math-scroll-track:not([hidden])) { --math-track-height:10px; }
+#keyboard-formula {
+    display:flex; flex-direction:column; align-items:flex-start; position:relative; width:100%; box-sizing:border-box;
+    --formula-limit:calc(var(--keyboard-field-limit,100vh) - 2px - var(--math-track-height));
+    min-height:min(calc(1.2 * var(--keyboard-input-base-height) - 2px - var(--math-track-height)),var(--formula-limit));
+    max-height:var(--formula-limit);
+    overflow:auto; scrollbar-width:none;
+    padding:5px 4px; white-space:nowrap; line-height:normal; cursor:text;
+}
+#keyboard-formula { touch-action:pan-x pan-y pinch-zoom; user-select:none; -webkit-user-select:none; }
+#keyboard-formula :is([data-arch-field],[data-kind="slot"],[data-inferred-right]) { pointer-events:bounding-box; }
+.arch-formula svg [data-mml-node="mtext"] text { font-family:"HarmonyOS_SC",sans-serif; }
+#keyboard-formula .arch-formula { max-width:none; overflow:visible; }
+#keyboard-formula > .arch-formula { flex:none; margin-block:auto; }
+.math-insertion-caret { position:absolute; width:2px; background:#ff3744; pointer-events:none; }
+:root { --arch-entered-fence:#000; --arch-auto-fence-muted:#aaa; }
+:root[data-theme="dark"] { --arch-entered-fence:#fff; --arch-auto-fence-muted:#666; }
+#keyboard-formula [data-fence="entered"], #keyboard-formula [data-fence="entered"] use {
+    fill:var(--arch-entered-fence); stroke:var(--arch-entered-fence);
+}
+#keyboard-formula [data-fence="auto-open"] {
+    animation:arch-auto-fence 1s ease-in-out var(--arch-fence-phase,0ms) infinite;
+}
+#keyboard-formula [data-fence="auto-open"], #keyboard-formula [data-fence="auto-open"] use {
+    fill:currentColor; stroke:currentColor;
+}
+#keyboard-formula .math-confirmed-open { transform-box:fill-box; transform-origin:center; }
+@keyframes arch-auto-fence {
+    0%, 100% { color:var(--arch-entered-fence); }
+    50% { color:var(--arch-auto-fence-muted); }
+}
+#keyboard-raw .entered-fence { color:var(--arch-entered-fence); }
+#keyboard.arch-typeset :is([data-key="sum("],[data-key="prod("],[data-key="int("],[data-key="exp("],[data-key="round("],[data-key="ceil("],[data-key="floor("]) { font-size:0; }
+#keyboard.arch-typeset [data-key="sum("]::after { content:"∑"; }
+#keyboard.arch-typeset [data-key="prod("]::after { content:"∏"; }
+#keyboard.arch-typeset [data-key="int("]::after { content:"∫"; }
+#keyboard.arch-typeset [data-key="exp("]::after { content:"eˣ"; }
+#keyboard.arch-typeset [data-key="round("]::after { content:"[□]"; color:#b300ff; }
+#keyboard.arch-typeset [data-key="ceil("]::after { content:"⌈□⌉"; }
+#keyboard.arch-typeset [data-key="floor("]::after { content:"⌊□⌋"; }
+#keyboard.arch-typeset :is([data-key="sum("],[data-key="prod("],[data-key="int("],[data-key="exp("],[data-key="round("],[data-key="ceil("],[data-key="floor("])::after { font:16px/1 "Arch Math",serif; }
+#keyboard.arch-typeset :is([data-key="range("],[data-key="llim("],[data-key="ulim("]) { font-size:0; }
+#keyboard.arch-typeset [data-key="range("]::after { content:"取值范围"; }
+#keyboard.arch-typeset [data-key="llim("]::after { content:"下界"; }
+#keyboard.arch-typeset [data-key="ulim("]::after { content:"上界"; }
+#keyboard.arch-typeset :is([data-key="range("],[data-key="llim("],[data-key="ulim("])::after {
+    font:clamp(10px,2.8vw,14px)/1.15 "HarmonyOS_SC",sans-serif;
+}
+.keyboard-notation { font:16px/1 "Arch Math",serif; white-space:nowrap; pointer-events:none; }
+.keyboard-notation :is(sup,sub) { font-size:.72em; line-height:0; }
+.keyboard-ghost { color:#999; opacity:.75; }
+.scalar-error { color:var(--text-color-error); }
+#keyboard-literal-preview {grid-column:1/-1;grid-row:2;min-width:0;max-width:100%;line-height:1.2;}
+#keyboard-literal-preview:empty { display:none; }
+/* Slider input and hit testing remain on the original surface. */
+.variable-slider-wrapper .custom-slider-container { position:relative; }
+.arch-value-track { contain:strict; position:absolute; inset:0; border-radius:999px; overflow:hidden; pointer-events:none; background:var(--input-range-track-bg); }
+.arch-value-moving,.arch-value-moving::before { position:absolute; inset:0; border-radius:inherit; }
+.arch-value-moving::before {content:"";background:var(--text-color-accent);}
+.arch-value-moving.at-min::before {visibility:hidden;}
+:root:not([data-theme="dark"])[data-theme-preferred-color-value] .arch-value-moving::before {background:hsl(var(--preferred-hue),100%,50%);}
+.arch-value-moving > span {position:absolute;height:50.625%;aspect-ratio:1;top:50%;border-radius:50%;background:white;}
+body.arch-playback-surface .arch-playing-variable .arch-value-moving {will-change:transform;transition:transform 65ms linear;}
+@media (pointer:coarse) {
+    body.arch-playback-surface .arch-playing-variable .arch-value-moving {transition:none;}
+}
+/* The large live blur otherwise resamples the moving plot beneath the entire panel. */
+:root:not([data-immersive-rage]) body.arch-playback-surface #sidebar-background {
+    -webkit-backdrop-filter:none !important;
+    backdrop-filter:none !important;
+    background-color:var(--sidebar-solid-bg-color,var(--sidebar-bg-color));
+}
+.scalar-result { width:fit-content; max-width:100%; font-variant-numeric:tabular-nums; contain:layout paint; }
+.scalar-result { display:block; color:var(--text-color-subtle); }

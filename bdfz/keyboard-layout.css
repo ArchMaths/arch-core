@@ -1,0 +1,164 @@
+/* The original four pages and their styles are used when typesetting is off. */
+#keyboard-more-btn { display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; }
+#keyboard.arch-typeset {
+    --arch-key-h:var(--keyboard-key-height,var(--keyboard-default-key-height));
+    --arch-key-max:calc(1.5 * var(--arch-key-h));
+    --arch-key-gap:clamp(2px,.65vw,5px);
+}
+#keyboard.arch-typeset :is(#keyboard-insert-image-btn,#keyboard-paste-btn,#keyboard-input-prompt-btn) { display:none; }
+#keyboard.arch-typeset :is(#keyboard-copy-btn,#keyboard-more-btn) {
+    width:42px; height:32px; padding:0; display:inline-flex; justify-content:center; align-items:center;
+}
+#keyboard.arch-typeset #keyboard-copy-btn {width:32px;}
+#keyboard-more-btn img { width:19px;height:19px; }
+:root[data-theme="dark"] #keyboard-more-btn img { filter:invert(1); }
+#keyboard.arch-typeset .keyboard-page-nav { gap:3px; }
+#keyboard.arch-typeset .keyboard-page-btn {
+    width:auto; min-width:32px; height:32px; padding:0 7px; font-size:13px; white-space:nowrap;
+}
+#keyboard.arch-typeset .keyboard-page-content {
+    max-width:100%; margin-inline:auto; gap:5px;
+    height:calc(4 * var(--arch-key-h) + 15px); flex:none;
+}
+#keyboard.arch-typeset .arch-key-row {
+    display:grid; gap:var(--arch-key-gap); flex:none;
+    height:var(--arch-key-h); min-height:0; width:100%;
+}
+#keyboard.arch-typeset .keyboard-page-content .arch-new-key {
+    box-sizing:border-box; width:100%; max-width:var(--arch-key-max); height:var(--arch-key-h); min-width:0; min-height:0;
+    padding:0 2px; margin:0; font-family:inherit; font-size:clamp(12px,3.4vw,15px);
+    line-height:1.1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+}
+#keyboard.arch-typeset .arch-new-key::after { content:none; }
+#keyboard.arch-typeset .keyboard-buttons-panel:has(.active .arch-key-row) {overflow:visible;}
+#keyboard.arch-typeset #keyboard-page-4 .arch-new-key:active {transform:none;}
+#keyboard :is(.keyboard-page-btn,.keyboard-page-content .btn,#keyboard-copy-btn),
+.arch-catalog { font-family:'HarmonyOS_SC',Arial,sans-serif; font-weight:normal; }
+#keyboard.arch-typeset .keyboard-page-content .arch-new-key { font-family:'HarmonyOS_SC',Arial,sans-serif; font-weight:normal; }
+#keyboard.arch-typeset .arch-new-key .keyboard-notation { font-size:clamp(12px,3vw,16px); }
+:is(#keyboard,.arch-catalog) .keyboard-notation:not(.math-key-glyph),
+:is(#keyboard,.arch-catalog) .keyboard-notation:not(.math-key-glyph) :is(i,sup,sub) {
+    font-family:'HarmonyOS_SC',Arial,sans-serif; font-style:normal; font-weight:normal;
+}
+#keyboard.arch-typeset #keyboard-page-1 { width:calc(10 * var(--arch-key-max) + 9 * var(--arch-key-gap)); }
+#keyboard.arch-typeset .arch-num-row { grid-template-columns:repeat(10,minmax(0,1fr)); }
+#keyboard.arch-typeset .arch-new-key[data-key="paste"] img {width:18px;height:18px;}
+#keyboard.arch-typeset .keyboard-page-btn[data-kpage="2"] { max-width:48px;text-align:center;white-space:normal;line-height:1.05;font-size:12px;padding:0 3px; }
+.arch-num-row > :nth-child(5) { grid-column:6; }
+#keyboard.arch-typeset #keyboard-page-2 { width:calc(9 * var(--arch-key-max) + 8 * var(--arch-key-gap)); }
+#keyboard.arch-typeset .arch-func-row { grid-template-columns:repeat(9,minmax(0,1fr)); }
+.arch-func-row > :nth-child(4) { grid-column:6; }
+#keyboard.arch-typeset #keyboard-page-3 {
+    width:calc(13.5 * var(--arch-key-max) + 13 * var(--arch-key-gap));
+    --abc-unit:calc((100% - 13 * var(--arch-key-gap)) / 13.5);
+}
+#keyboard.arch-typeset .arch-abc-row {
+    box-sizing:border-box; display:flex; justify-content:flex-start; align-items:center;
+}
+#keyboard.arch-typeset .arch-abc-row .arch-new-key { flex:0 0 var(--abc-unit); width:var(--abc-unit); }
+.arch-abc-row:nth-child(1) { --indent:.75; }
+.arch-abc-row:nth-child(2) { --indent:1.25; }
+.arch-abc-row:nth-child(3) { --indent:.5; }
+.arch-abc-row:nth-child(4) { --indent:1; }
+#keyboard.arch-typeset .arch-abc-row > :first-child { margin-left:calc(var(--indent,0) * (var(--abc-unit) + var(--arch-key-gap))); }
+#keyboard .arch-new-key[aria-pressed="true"] { color:var(--keyboard-page-active-text);background:var(--keyboard-page-active-bg); }
+#keyboard.arch-typeset #keyboard-page-4 {
+    width:calc(9 * var(--arch-key-max) + 10 * var(--arch-key-gap)); gap:calc(2 * var(--arch-key-gap));
+}
+#keyboard.arch-typeset #keyboard-page-4.active {
+    position:relative;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,4fr) minmax(0,1fr);
+    grid-template-rows:minmax(0,1fr);
+}
+.arch-symbol-empty-hint {
+    position:absolute;grid-area:1 / 1 / 2 / 3;inset:0;
+    display:grid;place-items:center;padding-inline:8px;
+    color:var(--text-color-subtle,#777);font-size:clamp(12px,3.4vw,15px);line-height:1.35;text-align:center;
+    pointer-events:none;user-select:none;
+}
+.arch-symbol-empty-hint[hidden] {display:none;}
+.arch-symbol-grid,.arch-symbol-actions {
+    display:grid; gap:5px var(--arch-key-gap); grid-auto-rows:var(--arch-key-h); align-content:start; min-height:0;
+}
+.arch-symbol-grid {
+    grid-template-columns:repeat(4,minmax(0,1fr));
+}
+#keyboard .arch-symbol-grid .arch-new-key { display:block; touch-action:pan-y; }
+.arch-symbol-placeholder {
+    display:block; height:var(--arch-key-h); max-width:var(--arch-key-max); border-radius:min(30px,var(--arch-key-h));
+    background:rgb(128 128 128 / .075); pointer-events:none;
+}
+:root[data-theme="dark"] .arch-symbol-placeholder { background:rgb(210 210 210 / .06); }
+.arch-symbol-actions { grid-template-columns:minmax(0,1fr); }
+.arch-catalog {
+    position:fixed;inset:0;margin:auto;box-sizing:border-box; width:min(590px,calc(100vw - 24px)); max-height:min(78dvh,590px);
+    padding:16px; border:1px solid var(--ui-surface-border-color,#bfc4ca); border-radius:18px;
+    background:var(--keyboard-solid-bg-color,#f5f5f5);color:var(--text-color-default,#222);font-family:inherit;
+    box-shadow:0 10px 36px #0003; overflow:hidden;
+}
+.arch-catalog[open] {
+    display:flex; flex-direction:column; gap:10px; backface-visibility:hidden;
+    animation:modal-slide-up .3s cubic-bezier(.22,.95,.36,1);
+}
+.arch-catalog[open].closing {
+    animation:modal-slide-down .3s cubic-bezier(.22,.95,.36,1) forwards;
+    pointer-events:none;
+}
+.arch-catalog::backdrop {
+    background:rgb(0 0 0 / .28); backdrop-filter:none; -webkit-backdrop-filter:none;
+}
+.arch-catalog header { display:flex;align-items:center;gap:6px; }
+.arch-catalog h2 { font-size:17px;margin:0 auto 0 0; }
+.arch-catalog button,.arch-catalog input {font:inherit;color:inherit;}
+.arch-catalog button {
+    cursor:pointer; border:0; border-radius:999px; background:var(--keyboard-key-bg,#e4e4e4);
+    touch-action:pan-y; -webkit-tap-highlight-color:transparent;
+}
+.arch-catalog button:focus-visible {background-image:var(--arch-focus-fill);}
+.arch-catalog-grid button:active {background:var(--keyboard-page-active-bg,#ccc);}
+.arch-catalog [data-close] { width:32px;height:32px;border-radius:50%;font-size:21px; }
+.arch-catalog .cloud-seg {
+    box-sizing:border-box; width:250px; max-width:100%; height:34px; flex:none; align-self:center; margin:0;
+}
+.arch-catalog .cloud-seg-opt { padding:0; background:transparent; }
+.arch-catalog .cloud-seg-slider { width:calc((100% - 4px)/2); }
+#keyboard .spatial-key-grid {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;align-content:start;min-height:0;overflow-y:auto;touch-action:pan-y;}
+#keyboard .spatial-key-grid .btn {min-width:0;min-height:32px;height:auto;padding:3px;font:inherit;font-size:.8em;}
+:root[data-theme="dark"] .arch-catalog { background:var(--keyboard-solid-bg-color,#2d2d2d); }
+@media (prefers-reduced-motion:reduce) {
+    .arch-catalog[open],.arch-catalog[open].closing { animation:none; }
+}
+.arch-catalog input[type="search"] {
+    box-sizing:border-box; flex:none; min-width:0; block-size:2.25em;
+    border:1px solid var(--ui-surface-border-color,#aaa); border-radius:1.125em;
+    padding:0 12px; background:transparent; -webkit-tap-highlight-color:transparent;
+}
+.arch-catalog input[type="search"]:focus { border-color:var(--text-color-subtle,#888); }
+.arch-catalog input[type="search"]::selection { background-color:rgb(128 128 128 / .25); }
+arch-math-scroll[vertical] {
+    --scroll-rail:12px;
+    display:grid; grid-template-columns:minmax(0,1fr) var(--scroll-rail); grid-template-rows:minmax(0,1fr);
+    min-width:0; min-height:0; max-height:100%;
+}
+.arch-catalog-scroll { flex:0 1 auto; }
+arch-math-scroll[vertical] > :first-child {
+    min-height:0; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; touch-action:pan-y; scrollbar-width:none;
+}
+arch-math-scroll[vertical] > :first-child::-webkit-scrollbar {display:none;}
+arch-math-scroll[vertical] > .math-scroll-track {width:var(--scroll-rail);height:100%;cursor:pointer;}
+arch-math-scroll[vertical] > .math-scroll-track::before {left:calc(50% - 1px);top:0;width:2px;height:100%;}
+arch-math-scroll[vertical] .math-scroll-thumb {left:calc(50% - 2.5px);top:0;width:5px;min-height:0;}
+arch-math-scroll.arch-symbol-scroll {--scroll-rail:8px;}
+
+.arch-catalog-list h3 { font-size:13px; margin:10px 0 6px;color:var(--text-color-subtle); }
+.arch-catalog-grid { display:grid; grid-template-columns:repeat(4,minmax(0,129px));gap:5px; }
+.arch-catalog-grid button {
+    container:catalog-key / inline-size; min-width:0; min-height:36px; padding:5px 8px; overflow-wrap:anywhere;
+}
+.arch-label-short {display:none;}
+@container catalog-key (max-width:80px) {
+    .arch-label-full {display:none;}
+    .arch-label-short {display:inline;}
+}
+@media (max-width:300px) { .arch-catalog-grid {grid-template-columns:repeat(3,minmax(0,129px));} }
+#keyboard.arch-typeset .arch-new-key[data-key="round("] .keyboard-notation,
+.arch-catalog [data-key="round("] .keyboard-notation { color:#b300ff; }

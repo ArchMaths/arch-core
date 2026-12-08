@@ -1,0 +1,241 @@
+.arch-archive-download {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 16px;
+    font: 600 13px/1.3 system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+}
+
+.arch-archive-download[hidden],
+.arch-archive-download [hidden] {
+    display: none;
+}
+
+.arch-archive-download-actions {
+    display: flex;
+    align-items: center;
+    justify-content: end;
+    gap: 10px;
+}
+
+.arch-archive-download button {
+    padding: 4px 6px;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: 6px;
+    font: inherit;
+    cursor: pointer;
+}
+
+.arch-archive-download button:hover,
+.arch-archive-download button:focus-visible {
+    background: #8883;
+    background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.arch-archive-download button:disabled {
+    visibility: hidden;
+}
+
+.arch-archive-download progress {
+    display: block;
+    grid-column: 1 / -1;
+    appearance: none;
+    width: 100%;
+    height: 4px;
+    overflow: hidden;
+    border: 0;
+    border-radius: 4px;
+    background: var(--archive-track);
+    color: var(--archive-fill);
+}
+
+.arch-archive-download progress::-webkit-progress-bar {
+    background: var(--archive-track);
+    border-radius: inherit;
+}
+
+.arch-archive-download progress::-webkit-progress-value {
+    background: var(--archive-fill);
+    border-radius: inherit;
+}
+
+.arch-archive-download progress::-moz-progress-bar {
+    background: var(--archive-fill);
+    border-radius: inherit;
+}
+
+.arch-archive-download progress:not([value]) {
+    background: linear-gradient(90deg, transparent 0 38%, var(--archive-fill) 38% 62%, transparent 62%);
+    background-size: 180% 100%;
+    animation: arch-download-indeterminate 1.5s ease-in-out infinite alternate;
+}
+
+.arch-archive-download progress:not([value])::-webkit-progress-bar {
+    background: transparent;
+}
+
+@keyframes arch-download-indeterminate {
+    from { background-position: 115% 0; }
+    to { background-position: -15% 0; }
+}
+
+.arch-archive-download-island {
+    --archive-pill-height: clamp(48px, 13vw, 56px);
+    position: fixed;
+    z-index: 1000001;
+    inset: max(13px, env(safe-area-inset-top, 0px)) auto auto 50%;
+    box-sizing: border-box;
+    width: max-content;
+    max-width: calc(100vw - 28px);
+    transform: translateX(-50%);
+    transform-origin: center top;
+    height: var(--archive-pill-height);
+    padding: 0 8px 0 15px;
+    border-radius: calc(var(--archive-pill-height) / 2);
+    grid-template-columns: 27px minmax(0, 1fr) auto;
+    gap: 11px;
+    font: bold 0.95em/1 'HarmonyOS_SC', Arial, sans-serif;
+    animation: arch-download-enter 460ms cubic-bezier(.16, .94, .32, 1.18) both;
+}
+
+.arch-archive-download-island .arch-archive-download-status {
+    min-width: 112px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.arch-archive-download-icon,
+.arch-archive-download-icon svg {
+    width: 27px;
+    height: 27px;
+    display: block;
+}
+
+.arch-archive-download-control {
+    position: relative;
+    width: calc(var(--archive-pill-height) - 12px);
+    aspect-ratio: 1;
+    color: var(--text-color-accent, #007bff);
+}
+
+.arch-archive-download-ring,
+.arch-archive-download-island .arch-archive-download-stop {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+}
+
+.arch-archive-download-ring circle {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 6;
+}
+
+.arch-archive-download-track {
+    opacity: .18;
+}
+
+.arch-archive-download-fill {
+    stroke-linecap: round;
+    transition: stroke-dasharray .18s ease-out;
+}
+
+.arch-archive-download-control[data-indeterminate] .arch-archive-download-ring {
+    animation: arch-download-spin 1s linear infinite;
+}
+
+@keyframes arch-download-spin {
+    to { transform: rotate(360deg); }
+}
+
+.arch-archive-download-island progress {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    animation: none;
+}
+
+.arch-archive-download-island .arch-archive-download-stop {
+    display: grid;
+    place-items: center;
+    padding: 0;
+    color: inherit;
+}
+
+.arch-archive-download-island .arch-archive-download-stop:disabled {
+    visibility: visible;
+    pointer-events: none;
+}
+
+.arch-archive-download-stop svg {
+    width: 20px;
+    height: 20px;
+}
+
+.arch-archive-download-stop rect {
+    fill: currentColor;
+    transform-origin: center;
+    transition: opacity .18s ease, transform .18s ease;
+}
+
+.arch-archive-download-stop path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.7;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    opacity: 0;
+    transition: opacity .2s ease, stroke-dashoffset .32s .045s ease-out;
+}
+
+.arch-archive-download-island.is-success .arch-archive-download-stop rect {
+    opacity: 0;
+    transform: scale(.52);
+}
+
+.arch-archive-download-island.is-success .arch-archive-download-stop path {
+    opacity: 1;
+    stroke-dashoffset: 0;
+}
+
+@keyframes arch-download-enter {
+    from { opacity: 0; transform: translate(-50%, -16px) scale(.68); }
+    to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+
+#arch-startup-cloud-loading.arch-archive-download-startup {
+    --archive-track: transparent;
+    --archive-fill: #000;
+    width: min(390px, calc(100vw - 40px));
+    inset: auto 0 calc(29px + env(safe-area-inset-bottom, 0px));
+    margin: 0 auto;
+    gap: 8px 16px;
+    color: #000;
+    background: transparent;
+    text-align: left;
+    font-size: 13px;
+}
+
+.arch-archive-download-startup progress {
+    height: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .arch-archive-download-island,
+    .arch-archive-download-control[data-indeterminate] .arch-archive-download-ring,
+    .arch-archive-download progress:not([value]) {
+        animation: none;
+    }
+    .arch-archive-download-fill,
+    .arch-archive-download-stop rect,
+    .arch-archive-download-stop path {
+        transition: none;
+    }
+}

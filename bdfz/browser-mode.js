@@ -1,0 +1,1 @@
+window.appmode = 0;

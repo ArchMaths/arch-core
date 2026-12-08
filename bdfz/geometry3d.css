@@ -1,0 +1,34 @@
+#geometry-panel[data-spatial] { overflow-x:hidden; overflow-y:auto; overscroll-behavior-y:contain; touch-action:pan-y; overflow-anchor:none; }
+.sp-tools { flex:none; width:100%; box-sizing:border-box; color:var(--text-color-main,inherit); display:flex; flex-direction:column; gap:16px; padding:0; font:inherit; }
+.sp-tools * { box-sizing:border-box; }
+.sp-chosen,.sp-tool-title {display:flex; gap:8px; align-items:center; flex-wrap:wrap;}
+.sp-tools button:not(.geo-btn),.sp-tools select,.sp-tools input {font:inherit;color:inherit;min-width:0;}
+/* The 3D tool cards are buttons; take the 2D cards' (div) inherited typeface and size instead of the button defaults. */
+.sp-tools .geo-btn {font-family:inherit;font-size:inherit;line-height:inherit;letter-spacing:inherit;}
+.sp-tools button:not(.geo-btn),.sp-tools select {background:var(--card-bg-color,rgba(128,146,157,.10));border:1px solid rgba(120,145,155,.32);border-radius:9px;padding:7px 10px;cursor:pointer;}
+.sp-tools button:focus-visible,.sp-tools select:focus-visible,.sp-tools input:focus-visible {outline:2px solid #238b97;outline-offset:1px;}
+.sp-tools .sp-primary {background:#176873;color:white;border-color:#176873;}
+.sp-form {flex:0 0 100%; min-width:0; padding:10px;display:grid;gap:7px;border:1px solid rgba(110,145,157,.35);border-radius:12px;background:rgba(115,155,164,.07);}
+.sp-tool-title {justify-content:space-between;}.sp-tool-title code {font-size:.78em;opacity:.75;overflow-wrap:anywhere;}
+.sp-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:6px;}
+.sp-field {display:grid;gap:2px;font-size:.84em;}.sp-field span {opacity:.8;}
+.sp-tools input {width:100%; border-radius:6px;padding:6px 8px;background:var(--input-bg-color,rgba(140,150,160,.1));border:1px solid rgba(120,140,150,.5);}
+.sp-tools .sp-current {border-color:#239aa3;}
+.sp-hint,.sp-error {margin:0;font-size:.84em;line-height:1.45;}.sp-error {color:var(--error-color,#b64528);}.sp-error:empty {display:none;}
+.sp-legacy-list {display:flex;flex-wrap:wrap;align-content:flex-start;gap:4px;overflow:auto;max-height:120px;width:100%;}
+#keyboard-catalog-seg .cloud-seg-opt {flex:1;}
+body[data-ui-mode=geometry]:has(#geometry-panel[data-spatial]) #canvas-container {touch-action:none;}
+@media(max-width:700px) and (orientation:portrait){
+/* Same 10px (background) / 15px (sidebar) gap above the page bottom as the other portrait panels. */
+body[data-ui-mode=geometry]:has(#geometry-panel[data-spatial]) #sidebar-background.fullscreen {top:auto!important;bottom:10px!important;height:44dvh!important;max-height:44dvh!important;}
+body[data-ui-mode=geometry]:has(#geometry-panel[data-spatial]) #sidebar.fullscreen {top:auto!important;bottom:15px!important;height:calc(44dvh - 5px)!important;max-height:calc(44dvh - 5px)!important;}
+#geometry-panel[data-spatial] {max-height:calc(44dvh - 53px);}
+}
+.sp-parameters summary {cursor:pointer;font-size:.88em;}
+.sp-parameters[open] .sp-fields {margin:7px 0;}
+body.portrait-mode:is([data-ui-mode="plot"],[data-ui-mode="geometry"]) #status-pill.coordinate-mode-3d.show:not(.z-height-open):not(.axis-panel-animating) {display:flex!important;bottom:var(--spatial-pill-bottom,58px);}
+.circle-fill-control {font-size:.9em;color:var(--text-color-subtle);}
+/* Guided base creation for pyramids, prisms, extrusions, cones and cylinders. */
+.sp-guide {display:flex;flex-direction:column;gap:3px;padding:8px 10px;border-radius:9px;font-size:.86em;line-height:1.45;
+    background:rgba(35,139,151,.12);border:1px solid rgba(35,139,151,.38);}
+.sp-guide strong {font-size:1.02em;}

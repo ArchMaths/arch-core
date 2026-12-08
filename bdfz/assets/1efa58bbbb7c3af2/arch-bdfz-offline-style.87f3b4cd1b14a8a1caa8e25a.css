@@ -1,0 +1,62 @@
+/* Arch Dev Tools 源码注释 · Arch 2.0.10 本地模块，资源路径 /assets/1efa58bbbb7c3af2/arch-bdfz-offline-style.87f3b4cd1b14a8a1caa8e25a.css。 · SHA-256 87f3b4cd1b14a8a1caa8e25a7e402ba090aa9969654f8006878a17f9423736f2 */
+
+            /* bdfzmode = -1（离线版）：隐藏全部 AI 与 ArchCloud 入口，致谢页不可打开。
+             * 类名由 window.bdfzmode 赋值处写到 <html> 上。 */
+            :root.arch-bdfz-offline #ai-chat-btn,
+            :root.arch-bdfz-offline #ai-chat-panel,
+            :root.arch-bdfz-offline #ai-chat-model-menu,
+            :root.arch-bdfz-offline #arch-ai-operation-halo,
+            :root.arch-bdfz-offline #top-right-menu-dropdown .trm-ai-icon,
+            :root.arch-bdfz-offline #top-right-menu-dropdown .trm-folded span,
+            :root.arch-bdfz-offline #about-play-ai-btn,
+            :root.arch-bdfz-offline #cloud-upload-btn,
+            :root.arch-bdfz-offline #cloud-load-btn,
+            :root.arch-bdfz-offline #fp-seg-row,
+            :root.arch-bdfz-offline #file-page-cloud,
+            :root.arch-bdfz-offline body[data-ui-mode="file"] #arch-account-widget,
+            :root.arch-bdfz-offline #arch-login-btn,
+            :root.arch-bdfz-offline #about-login-cta {
+                display: none !important;
+            }
+
+            :root.arch-bdfz-offline .top-right-menu-toggle {
+                height: 50px !important;
+            }
+
+            :root.arch-bdfz-offline .top-right-menu-toggle.has-script-control {
+                height: 100px !important;
+            }
+
+            :root.arch-bdfz-offline :is(#au-badge, #about-author-credit) {
+                cursor: default !important;
+                pointer-events: none !important;
+            }
+
+            :root.arch-bdfz-offline body.portrait-mode .main-actions-group #save-file-btn {
+                grid-column: 1 / -1;
+            }
+
+            /* 离线版：隐藏使用说明按钮、我不会使用、拓展资源中心 */
+            :root.arch-bdfz-offline #fullscreen-btn,
+            :root.arch-bdfz-offline #arch-guide-panel,
+            :root.arch-bdfz-offline #about-userguide-btn,
+            :root.arch-bdfz-offline #about-aushen-btn,
+            :root.arch-bdfz-offline #about-website-link,
+            :root.arch-bdfz-offline #about-aushen-link {
+                display: none !important;
+            }
+
+            /* 状态药丸少了一个按钮，相应缩短（每个按钮 46px） */
+            :root.arch-bdfz-offline #status-pill:not(.z-height-open) {
+                height: 140px;
+            }
+
+            :root.arch-bdfz-offline #status-pill.coordinate-mode-3d:not(.z-height-open) {
+                height: 94px;
+            }
+
+            /* 京ICP备 / 京公网安备 仅在 bdfzmode = -1 时显示 */
+            :root:not(.arch-bdfz-offline) #about-icp-beian {
+                display: none !important;
+            }
+        
