@@ -144,7 +144,7 @@ globalThis.__archAsyncStart = async function () {
             target._asyncColorSources = new WeakMap();
             target.hsbToRgbaArray = function(...args) {
                 const rgba = convertColor.apply(this,args);
-                this._asyncColorSources.set(rgba,args.slice(0,5));
+                this._asyncColorSources.set(rgba,args.slice(0,6));
                 return rgba;
             };
         }
@@ -304,7 +304,7 @@ globalThis.__archAsyncStart = async function () {
         }
         function styleKey(entry) {
             return JSON.stringify([entry.visible,entry.displayFrame,entry.extendTo3D,
-                entry.sliceAxis,entry.sliceVal,entry.isSelected,entry.lineDash,entry.isLocked,entry.dragEnabled,
+                entry.sliceAxis,entry.sliceVal,entry.isSelected,entry.lineDash,entry.circleFilled,entry.isLocked,entry.dragEnabled,
                 entry.locked,entry.playState]);
         }
         function reconcileEntries(incoming) {
@@ -328,7 +328,7 @@ globalThis.__archAsyncStart = async function () {
                     // closures and sampling caches when only controls have changed.
                     const controls=['expr','originalExprWithPoints','min','max','step','playState','playMode',
                         'playDirection','color','visible','thickness','displayFrame','extendTo3D','sliceAxis',
-                        'sliceVal','isSelected','lineDash','isLocked','locked','dragEnabled'];
+                        'sliceVal','isSelected','lineDash','circleFilled','isLocked','locked','dragEnabled'];
                     for (const field of controls) {
                         if (field === 'thickness') {
                             if (!input.styleExpressions?.thickness && input.thickness !== undefined)

@@ -384,6 +384,9 @@
                     b: 0,
                     a: 0
                 }];
+                const LIGHT_SWATCHES=PRESET_SWATCHES.map(c=>c.s===0 && c.b===100?{...c,b:94}:c);
+                const DARK_SWATCHES=PRESET_SWATCHES.map(c=>c.s===0 && c.b===0?{...c,b:12}:c);
+
                 /* [07.03] 矩阵与等值面查表
                  * Mat4 提供三维矩阵运算；后续查表数据用于等值面网格生成。
                  */
@@ -1566,10 +1569,22 @@ return anstemp;
                         Object.assign(this.options, options);
                         this.options.value = this.clampValue(this.options.value);
 
-                        this.canvas = document.createElement('canvas');
-                        this.ctx = this.canvas.getContext('2d');
-                        this.container.innerHTML = '';
-                        this.container.appendChild(this.canvas);
+                        this.container.replaceChildren();
+                        if (this.options.composited) {
+                            this.track = document.createElement('span');
+                            this.track.className = 'arch-value-track';
+                            this.track.setAttribute('aria-hidden','true');
+                            this.fillLayer = document.createElement('span');
+                            this.fillLayer.className='arch-value-moving';
+                            this.knobLayer = document.createElement('span');
+                            this.fillLayer.append(this.knobLayer);
+                            this.track.append(this.fillLayer);
+                            this.container.append(this.track);
+                        } else {
+                            this.canvas=document.createElement('canvas');
+                            this.ctx=this.canvas.getContext('2d');
+                            this.container.append(this.canvas);
+                        }
 
                         this.isDragging = false;
                         this.visualValue = this.options.value;
@@ -1614,11 +1629,14 @@ return anstemp;
 
                         this.width = this.container.clientWidth;
                         this.height = this.container.clientHeight;
-                        this.canvas.width = this.width * window.devicePixelRatio;
-                        this.canvas.height = this.height * window.devicePixelRatio;
-                        this.canvas.style.width = `${this.width}px`;
-                        this.canvas.style.height = `${this.height}px`;
-                        this.ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+                        if (this.knobLayer) this.knobLayer.style.right=(this.height*(1-.50625)/2)+'px';
+                        if (this.ctx) {
+                            this.canvas.width = this.width * window.devicePixelRatio;
+                            this.canvas.height = this.height * window.devicePixelRatio;
+                            this.ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+                            this.canvas.style.width = `${this.width}px`;
+                            this.canvas.style.height = `${this.height}px`;
+                        }
                         this.draw();
                     }
 
@@ -1626,6 +1644,15 @@ return anstemp;
                         const min = Number.isFinite(this.options.min) ? this.options.min : 0;
                         const max = Number.isFinite(this.options.max) ? Math.max(min, this.options.max) : min;
                         return Math.max(min, Math.min(max, Number.isFinite(value) ? value : min));
+                    }
+
+                    paintPlaybackValue(value) {
+                        const next = this.clampValue(value);
+                        const previous = this.visualValue;
+                        this.options.value = this.visualValue = next;
+                        const span = this.options.max-this.options.min;
+                        const pixels = span > 0 ? (this.width-this.height)*devicePixelRatio/span : 0;
+                        if (Math.round((next-this.options.min)*pixels) !== Math.round((previous-this.options.min)*pixels)) this.draw();
                     }
 
                     setValue(newValue, triggerCallbacks=false) {
@@ -1647,11 +1674,10 @@ return anstemp;
                                 });
                             }
                         }
-                        this.startAnimation();
+                        if (this.options.value !== this.visualValue || this.targetRadiusMultiplier !== this.visualRadiusMultiplier) this.startAnimation();
                     }
 
                     draw() {
-                        this.ctx.clearRect(0, 0, this.width, this.height);
                         const {min, max, type, context} = this.options;
                         const span = max - min;
                         const normalizedValue = Number.isFinite(span) && span > 0
@@ -1660,6 +1686,21 @@ return anstemp;
                         const w = this.width;
                         const h = this.height;
                         const radius = h / 2;
+                        if (this.fillLayer) {
+                            const travel=(w-h)*normalizedValue;
+                            this.fillLayer.style.transform='translateX('+(travel+h-w)+'px)';
+                            if (this.fillAtMin!==(normalizedValue===0)) {
+                                this.fillAtMin=normalizedValue===0;
+                                this.fillLayer.classList.toggle('at-min',this.fillAtMin);
+                            }
+                            if (this.drawnRadius!==this.visualRadiusMultiplier) {
+                                this.drawnRadius=this.visualRadiusMultiplier;
+                                this.knobLayer.style.transform='translateY(-50%) scale('+this.drawnRadius+')';
+                            }
+                            if(this.knobLayer.hidden!==!!this.hideKnob) this.knobLayer.hidden=!!this.hideKnob;
+                            return;
+                        }
+                        this.ctx.clearRect(0,0,w,h);
                         const rootStyle = getComputedStyle(document.documentElement);
                         const trackBgColor = rootStyle.getPropertyValue('--input-range-track-bg').trim();
 
@@ -1778,7 +1819,7 @@ return anstemp;
                         if (window.ArchCardTouchGate?.blocked(this.container)) return;
                         event.preventDefault();
                         const {min, max, step} = this.options;
-                        const rect = this.canvas.getBoundingClientRect();
+                        const rect = (this.track || this.canvas).getBoundingClientRect();
                         const mouseX = (event.clientX ?? event.touches[0].clientX) - rect.left;
 
                         const travelRange = this.width - this.height;
@@ -2327,6 +2368,8 @@ return anstemp;
                         this.entryList = document.getElementById('entry-list');
                         this.canvasContainer = document.getElementById('canvas-container');
                         this.fpsDisplay = document.getElementById('fps-display');
+                        this.canvasStatus = document.getElementById('canvas-status');
+                        this.loadingStatus = document.getElementById('canvas-loading-status');
                         this._canvasProgress = document.getElementById('canvas-progress');
                         this._canvasProgressCompiled = document.getElementById('canvas-progress-compiled');
                         this._canvasProgressComputed = document.getElementById('canvas-progress-computed');
@@ -2349,7 +2392,9 @@ return anstemp;
                         };
                         this.statisticsSubpage = null;
                         this.statisticsMenuColumn = null;
-                        this.annotationEditingBackup = null;
+                        // Pointer operation modes, kept separately for the 2D and 3D views (see operation-modes.js).
+                        this.operationMode2D = ArchOperationModes.defaults['2d'];
+                        this.operationMode3D = ArchOperationModes.defaults['3d'];
 
                         this.allowedVariableKeys = new Set('abcdfghijklmnopqrstuvw'.split(''));
                         this.disallowedVariableKeys = new Set('exyz'.split(''));
@@ -2480,9 +2525,9 @@ return anstemp;
                         this.globalColorMode = 'palette';
                         this.undoStack = [];
                         this.redoStack = [];
-                        this.maxStackSize = 10;
+                        this.maxStackSize = 50;
                         this.filename = "Arch Graph 1";
-                        this.appVersion = 20013;
+                        this.appVersion = 20104;
                         this.entryAutoNumberCounters = {
                             func: 0,
                             eq: 0,
@@ -2530,7 +2575,6 @@ return anstemp;
 
                         this.isCoordLocked = false;
                         this.isVarLocked = false;
-                        this.showCoordinateControls = true;
 
                         this.bigscreenMode = false;
                         this.checkTouchSupport();
@@ -2604,6 +2648,7 @@ return anstemp;
                         };
 
                         this.categoryFilterMode = 0;
+                        this.categoryFilterLabels = ['全部', '变量和函数定义', '函数和方程', '几何对象'];
                         this.categoryIcons = ["data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHdpZHRoPSIxMC42OTYwNiIgaGVpZ2h0PSIxMC42OTYwNiIgdmlld0JveD0iMCwwLDEwLjY5NjA2LDEwLjY5NjA2Ij48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMjM0LjY1MTk3LC0xNzQuNjUxOTcpIj48ZyBzdHJva2UtbWl0ZXJsaW1pdD0iMTAiPjxwYXRoIGQ9Ik0yMzQuNjUxOTcsMTg1LjM0ODAzdi0xMC42OTYwNmgxMC42OTYwNnYxMC42OTYwNnoiIGZpbGwtb3BhY2l0eT0iMC4wMTU2OSIgZmlsbD0iI2ZmZmZmZiIgc3Ryb2tlPSJub25lIiBzdHJva2Utd2lkdGg9IjAiLz48cGF0aCBkPSJNMjM1LjM5NzI3LDE3Ni41NTQ2NmMwLC0wLjEyMjY0IDAuMDIyOTksLTAuMjI5OTQgMC4wNjg5OCwtMC4zMzcyNWMwLjA0NTk5LC0wLjEwNzMxIDAuMTA3MzEsLTAuMTk5MjkgMC4xODM5NiwtMC4yNzU5M2MwLjA3NjY1LC0wLjA3NjY1IDAuMTY4NjIsLTAuMTM3OTcgMC4yNzU5MywtMC4xODM5NmMwLjEwNzMxLC0wLjA0NTk5IDAuMjE0NjIsLTAuMDY4OTggMC4zMzcyNSwtMC4wNjg5OGg3LjQ3MzIxYzAuMTIyNjQsMCAwLjIyOTk0LDAuMDIyOTkgMC4zMzcyNSwwLjA2ODk4YzAuMTA3MzEsMC4wNDU5OSAwLjE5OTI5LDAuMTA3MzEgMC4yNzU5MywwLjE4Mzk2YzAuMDc2NjUsMC4wNzY2NSAwLjEzNzk3LDAuMTY4NjIgMC4xODM5NiwwLjI3NTkzYzAuMDQ1OTksMC4xMDczMSAwLjA2ODk4LDAuMjE0NjIgMC4wNjg5OCwwLjMzNzI1YzAsMC4yNDUyOCAtMC4wOTE5NywwLjQ1MjIzIC0wLjI2ODI3LDAuNjIwODVsLTIuOTEyNjMsMi43NzQ2N2MtMC4wMzgzMywwLjAzODMzIC0wLjA3NjY1LDAuMDg0MzEgLTAuMTE0OTgsMC4xMzc5N2MtMC4wMzgzMywwLjA1MzY1IC0wLjA2MTMyLDAuMDk5NjQgLTAuMDg0MzEsMC4xNDU2M2MtMC4wNDU5OSwwLjEwNzMxIC0wLjA2ODk4LDAuMjIyMjggLTAuMDY4OTgsMC4zNDQ5MnYzLjQ0OTE3YzAsMC4wNzY2NSAtMC4wMzA2NiwwLjE0NTYzIC0wLjA4NDMxLDAuMTk5MjljLTAuMDUzNjUsMC4wNTM2NSAtMC4xMjI2NCwwLjA4NDMxIC0wLjE5OTI5LDAuMDg0MzFjLTAuMDUzNjUsMCAtMC4xMDczMSwtMC4wMTUzMyAtMC4xNjA5NiwtMC4wNDU5OWwtMS43MjQ1OSwtMS4xNDk3M2MtMC4wODQzMSwtMC4wNTM2NSAtMC4xMzAzLC0wLjEzNzk3IC0wLjEzMDMsLTAuMjM3NnYtMi4yOTk0NWMwLC0wLjEyMjY0IC0wLjAyMjk5LC0wLjIyOTk0IC0wLjA2ODk4LC0wLjM0NDkyYy0wLjAyMjk5LC0wLjA1MzY1IC0wLjA1MzY1LC0wLjEwNzMxIC0wLjA4NDMxLC0wLjE1MzI5Yy0wLjAzMDY2LC0wLjA0NTk5IC0wLjA2ODk4LC0wLjA5MTk3IC0wLjExNDk4LC0wLjEzMDNsLTIuOTEyNjMsLTIuNzc0NjdjLTAuMTkxNjIsLTAuMTY4NjIgLTAuMjc1OTMsLTAuMzc1NTcgLTAuMjc1OTMsLTAuNjIwODV6TTI0NC4wMjAxOSwxNzYuNTU0NjZjMCwtMC4wNzY2NSAtMC4wMzA2NiwtMC4xNDU2MyAtMC4wODQzMSwtMC4xOTkyOWMtMC4wNTM2NSwtMC4wNTM2NSAtMC4xMjI2NCwtMC4wODQzMSAtMC4xOTkyOSwtMC4wODQzMWgtNy40NzMyMWMtMC4wNzY2NSwwIC0wLjE0NTYzLDAuMDMwNjYgLTAuMTk5MjksMC4wODQzMWMtMC4wNTM2NSwwLjA1MzY1IC0wLjA4NDMxLDAuMTIyNjQgLTAuMDg0MzEsMC4xOTkyOWMwLDAuMDg0MzEgMC4wMzA2NiwwLjE2MDk2IDAuMDkxOTcsMC4yMTQ2MmwyLjkxMjYzLDIuNzc0NjdjMC4xMzc5NywwLjEzNzk3IDAuMjUyOTQsMC4yOTEyNiAwLjMyOTU5LDAuNDc1MjJjMC4wNzY2NSwwLjE4Mzk2IDAuMTE0OTgsMC4zNjc5MSAwLjExNDk4LDAuNTY3MnYyLjE0NjE1bDEuMTQ5NzMsMC43NjY0OHYtMi45MTI2M2MwLC0wLjE5MTYyIDAuMDM4MzMsLTAuMzgzMjUgMC4xMTQ5OCwtMC41NjcyYzAuMDc2NjUsLTAuMTgzOTYgMC4xODM5NiwtMC4zNDQ5MiAwLjMyOTU5LC0wLjQ3NTIybDIuOTEyNjMsLTIuNzc0NjdjMC4wNTM2NSwtMC4wNjEzMiAwLjA4NDMxLC0wLjEzMDMgMC4wODQzMSwtMC4yMTQ2MnoiIGZpbGw9IiMwMDAwMDAiIHN0cm9rZT0iIzAwMDAwMCIgc3Ryb2tlLXdpZHRoPSIwLjUiLz48L2c+PC9nPjwvc3ZnPjwhLS1yb3RhdGlvbkNlbnRlcjo1LjM0ODAyOTI3ODMwODUzOjUuMzQ4MDI5Mjc4MzA4NTMtLT4=", "data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHdpZHRoPSIxMC42OTYwNiIgaGVpZ2h0PSIxMC42OTYwNiIgdmlld0JveD0iMCwwLDEwLjY5NjA2LDEwLjY5NjA2Ij48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMjM0LjY1MTk3LC0xNzQuNjUxOTcpIj48ZyBzdHJva2UtbWl0ZXJsaW1pdD0iMTAiPjxwYXRoIGQ9Ik0yMzUuMTUyNjMsMTgxLjUwNTY4YzAsLTEuMDg2ODkgMC44ODExLC0xLjk2OCAxLjk2OCwtMS45NjhjMS4wODY4OSwwIDEuOTY4LDAuODgxMSAxLjk2OCwxLjk2OGMwLDEuMDg2ODkgLTAuODgxMSwxLjk2OCAtMS45NjgsMS45NjhjLTEuMDg2ODksMCAtMS45NjgsLTAuODgxMSAtMS45NjgsLTEuOTY4eiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjEiIHN0cm9rZS1saW5lY2FwPSJidXR0Ii8+PHBhdGggZD0iTTI0MS42MDU5NiwxODEuOTY3OThjMCwtMC44OTUwOSAwLjcyNTYyLC0xLjYyMDcgMS42MjA3LC0xLjYyMDdjMC44OTUwOSwwIDEuNjIwNywwLjcyNTYyIDEuNjIwNywxLjYyMDdjMCwwLjg5NTA5IC0wLjcyNTYyLDEuNjIwNyAtMS42MjA3LDEuNjIwN2MtMC44OTUwOSwwIC0xLjYyMDcsLTAuNzI1NjIgLTEuNjIwNywtMS42MjA3eiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjEiIHN0cm9rZS1saW5lY2FwPSJidXR0Ii8+PHBhdGggZD0iTTIzOS4wNTkxNSwxNzkuMjY2ODJsMC4wNzcxOCw0LjMyMTg3IiBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS13aWR0aD0iMSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTI0MS4yMjAwOCwxODMuNjY1ODd2LTcuMzMxNzQiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzAwMDAwMCIgc3Ryb2tlLXdpZHRoPSIxIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNMjM0LjY1MTk3LDE4NS4zNDgwM3YtMTAuNjk2MDZoMTAuNjk2MDZ2MTAuNjk2MDZ6IiBmaWxsLW9wYWNpdHk9IjAuMDE1NjkiIGZpbGw9IiNmZmZmZmYiIHN0cm9rZT0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIwIiBzdHJva2UtbGluZWNhcD0iYnV0dCIvPjwvZz48L2c+PC9zdmc+PCEtLXJvdGF0aW9uQ2VudGVyOjUuMzQ4MDI5OTk5OTk5OTk0OjUuMzQ4MDI5OTk5OTk5OTk0LS0+", "data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHdpZHRoPSIxMC42OTYwNiIgaGVpZ2h0PSIxMC42OTYwNiIgdmlld0JveD0iMCwwLDEwLjY5NjA2LDEwLjY5NjA2Ij48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMjM0LjY1MTk3LC0xNzQuNjUxOTcpIj48ZyBzdHJva2UtbWl0ZXJsaW1pdD0iMTAiPjxwYXRoIGQ9Ik0yMzYuODgyMjUsMTc4LjIzMTg0Yy0wLjAwMjEsLTAuMDMyNjEgLTAuMDAzMTcsLTAuMDY1NSAtMC4wMDMxNywtMC4wOTg2NGMwLC0wLjgzMjg4IDAuNjc1MTgsLTEuNTA4MDYgMS41MDgwNiwtMS41MDgwNmMwLjEzMzEyLDAgMC4yNjIxOSwwLjAxNzI2IDAuMzg1MTQsMC4wNDk2MyIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjEiIHN0cm9rZS1saW5lY2FwPSJidXR0Ii8+PHBhdGggZD0iTTIzOC43MDkwNywxNzYuNjU5MDJsMC4zMDUsMC4xMDE2NiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjEiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yMzYuODc5MDgsMTc4LjIxNzkzdjUuMTUxMTIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzAwMDAwMCIgc3Ryb2tlLXdpZHRoPSIxIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNMjM1Ljg2MjQxLDE3OS4yMDA3aDIuMTAxMTIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzAwMDAwMCIgc3Ryb2tlLXdpZHRoPSIxIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNMjQzLjU3NSwxODAuMjQxODRjMC4zNDk0NCwwLjM4MjU1IDAuNTYyNTksMC44OTE3NCAwLjU2MjU5LDEuNDUwNzFjMCwwLjU3MTYyIC0wLjIyMjkyLDEuMDkxMiAtMC41ODY1NiwxLjQ3NjUzIiBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS13aWR0aD0iMSIgc3Ryb2tlLWxpbmVjYXA9ImJ1dHQiLz48cGF0aCBkPSJNMjM5LjYyMzU0LDE4My4wOTEzMWMtMC4zMzcxMywtMC4zNzk4NiAtMC41NDE4OSwtMC44Nzk4NiAtMC41NDE4OSwtMS40Mjc3MWMwLC0wLjUzNDU3IDAuMTk0OTMsLTEuMDIzNjEgMC41MTc2LC0xLjM5OTg4IiBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS13aWR0aD0iMSIgc3Ryb2tlLWxpbmVjYXA9ImJ1dHQiLz48cGF0aCBkPSJNMjM5LjgxNjUsMTgzLjMxNjk2bC0wLjIzMTU4LC0wLjI2MDUyIiBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS13aWR0aD0iMSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTIzOS41NTU5OCwxODAuMzA2NDlsMC4yMzE1NywtMC4yODk0OCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjEiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yNDMuMzc2OTYsMTc5Ljk4ODA3bDAuMjAyNjIsMC4yMzE1OCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjEiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yNDMuNjM3NDYsMTgzLjA1NjQ0bC0wLjMxODQyLDAuMzE4NDIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzAwMDAwMCIgc3Ryb2tlLXdpZHRoPSIxIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNMjQwLjg2MTE2LDE4MC43NTQ0M2wxLjY3Nzg4LDEuNzYzMiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjEiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yNDAuODMyNzEsMTgyLjUxNzYxbDEuNjIxMDMsLTEuNjc3ODgiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzAwMDAwMCIgc3Ryb2tlLXdpZHRoPSIxIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNMjM0LjY1MTk3LDE4NS4zNDgwM3YtMTAuNjk2MDZoMTAuNjk2MDZ2MTAuNjk2MDZ6IiBmaWxsLW9wYWNpdHk9IjAuMDE1NjkiIGZpbGw9IiNmZmZmZmYiIHN0cm9rZT0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIwIiBzdHJva2UtbGluZWNhcD0iYnV0dCIvPjwvZz48L2c+PC9zdmc+PCEtLXJvdGF0aW9uQ2VudGVyOjUuMzQ4MDI5OTk5OTk5OTk0OjUuMzQ4MDI5OTk5OTk5OTk0LS0+", "data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHdpZHRoPSIxMC42OTYwNiIgaGVpZ2h0PSIxMC42OTYwNiIgdmlld0JveD0iMCwwLDEwLjY5NjA2LDEwLjY5NjA2Ij48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMjM0LjY1MTk3LC0xNzQuNjUxOTcpIj48ZyBzdHJva2UtbWl0ZXJsaW1pdD0iMTAiPjxnIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzAwMDAwMCIgc3Ryb2tlLXdpZHRoPSIxIiBzdHJva2UtbGluZWNhcD0icm91bmQiPjxwYXRoIGQ9Ik0yMzYuMDQzMDEsMTc4LjI3NDU2djUuNzMxNzIiLz48cGF0aCBkPSJNMjM2LjA0OTEyLDE4NC4xNDU1MWg1Ljk3NTYyIi8+PHBhdGggZD0iTTI0Mi4wMjQ3NCwxODQuMDA2MjhsLTUuNjA5NzcsLTUuODUzNjciLz48L2c+PHBhdGggZD0iTTIzOS45MzAxMywxNzcuODY3OTJjMCwtMS4xMTE5OSAwLjkwMTQ0LC0yLjAxMzQzIDIuMDEzNDMsLTIuMDEzNDNjMS4xMTE5OSwwIDIuMDEzNDMsMC45MDE0NCAyLjAxMzQzLDIuMDEzNDNjMCwxLjExMTk5IC0wLjkwMTQ0LDIuMDEzNDMgLTIuMDEzNDMsMi4wMTM0M2MtMS4xMTE5OSwwIC0yLjAxMzQzLC0wLjkwMTQ0IC0yLjAxMzQzLC0yLjAxMzQzeiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjEiIHN0cm9rZS1saW5lY2FwPSJidXR0Ii8+PHBhdGggZD0iTTIzNC42NTE5NywxODUuMzQ4MDN2LTEwLjY5NjA2aDEwLjY5NjA2djEwLjY5NjA2eiIgZmlsbC1vcGFjaXR5PSIwLjAxNTY5IiBmaWxsPSIjZmZmZmZmIiBzdHJva2U9Im5vbmUiIHN0cm9rZS13aWR0aD0iMCIgc3Ryb2tlLWxpbmVjYXA9ImJ1dHQiLz48L2c+PC9nPjwvc3ZnPjwhLS1yb3RhdGlvbkNlbnRlcjo1LjM0ODAyOTk5OTk5OTk5NDo1LjM0ODAyOTk5OTk5OTk5NC0tPg=="];
                         this.categoryFilterBtn = document.getElementById('category-filter-btn');
                         this.categoryFilterIcon = document.getElementById('category-filter-icon');
@@ -2613,6 +2658,12 @@ return anstemp;
                                 this.categoryFilterMode = (this.categoryFilterMode + 1) % 4;
                                 this.updateCategoryButtonIcon();
                                 this.updateEntryList();
+                                this.showTopPrompt('分类：' + this.categoryFilterLabels[this.categoryFilterMode], false, 1000);
+                                // Keep the step prompt of a running geometry tool once the notice has been read.
+                                if (this.geometryInteractionState?.active) {
+                                    clearTimeout(this._promptTimer);
+                                    this._promptTimer = setTimeout(() => this.updateGeometryInteractionUI(), 1000);
+                                }
                             }
                             );
                             this.updateCategoryButtonIcon();
@@ -3093,11 +3144,13 @@ return anstemp;
                             processTokensForEval: function(inputTokens, localShadows=new Set()) {
                                 let result = [];
                                 const tokens = [...inputTokens];
+                                const baseLogs=[];
 
                                 for (let i = 0; i < tokens.length; i++) {
                                     let token = tokens[i];
                                     let nextToken = (i + 1 < tokens.length) ? tokens[i + 1] : null;
 
+                                    if ((token==='logbase' || token==='logb') && nextToken==='(' && !localShadows.has(token)) baseLogs.push(result.length);
                                     result.push(token);
 
                                     const isCurrentNumber = this.isNumericString(token);
@@ -3131,6 +3184,15 @@ return anstemp;
                                     }
                                 }
 
+                                // Lower change-of-base calls to the same numeric Math.log operations
+                                // accepted by both the checked evaluator and the plotting compiler.
+                                for (let i=baseLogs.length-1;i>=0;i--) {
+                                    const k=baseLogs[i];
+                                    const end=this.findMatchingParen(result,k+1);
+                                    if (end<0) throw new Error('对数函数缺少右括号');
+                                    const [base,value]=this.extractArguments(result,k+1,end,2);
+                                    result=result.slice(0,k).concat('(','ln','(',value,')','/','ln','(',base,')',')',result.slice(end+1));
+                                }
                                 const findMatchingParenBackwards = (toks, endIdx) => {
                                     let balance = 0;
                                     for (let i = endIdx; i >= 0; i--) {
@@ -3148,14 +3210,9 @@ return anstemp;
                                 let i = result.length - 1;
                                 while (i >= 0) {
                                     if (result[i] === '^') {
-                                        let rightStart = i + 1;
+                                        const signed = result[i+1] === '-' || result[i+1] === '+';
+                                        const rightStart = i + (signed ? 2 : 1);
                                         let rightEnd = rightStart;
-
-                                        const prevTokenForUnaryCheck = i > 0 ? result[i - 1] : null;
-                                        if (result[rightStart] === '-' && (prevTokenForUnaryCheck === null || ['(', '^', ',', '*', '/', '+', '-'].includes(prevTokenForUnaryCheck))) {
-                                            rightStart++;
-                                            rightEnd++;
-                                        }
 
                                         if (result[rightStart] === '(') {
                                             rightEnd = this.findMatchingParen(result, rightStart);
@@ -3180,6 +3237,15 @@ return anstemp;
                                             }
                                         }
 
+                                        // A rewrite must consume this caret. An absent or unmatched operand
+                                        // would otherwise leave it in the array for the next iteration.
+                                        if (leftStart < 0 || rightEnd < rightStart || rightEnd >= result.length ||
+                                            result[leftEnd] === '(' || this.calc2.includes(result[leftEnd]) ||
+                                            result[rightStart] === ')' || this.calc2.includes(result[rightStart]) ||
+                                            (result[rightStart] === '(' && rightEnd === rightStart+1) ||
+                                            (result[leftStart] === '(' && leftEnd === leftStart+1)) {
+                                            throw new SyntaxError('乘方缺少底数或指数');
+                                        }
                                         const leftTokens = result.slice(leftStart, leftEnd + 1);
                                         const rightTokens = result.slice(i + 1, rightEnd + 1);
 
@@ -3205,10 +3271,6 @@ return anstemp;
                                             return 'ArchCore.lg';
                                         if (token === 'log')
                                             return 'ArchCore.log';
-                                        if (token === 'logbase')
-                                            return 'ArchCore.logbase';
-                                        if (token === 'logb')
-                                            return 'ArchCore.logb';
                                         return `Math.${token}`;
                                     }
                                     if (this.advancedCustomFunctionNames.includes(token) || token === '__advanced__.pow') {
@@ -3817,8 +3879,21 @@ return anstemp;
                         return {x, y, w, h};
                     }
 
-                    get3DProjectionMatrix(aspect) {
-                        const projection = Mat4.perspective(Mat4.create(), this.get3DFieldOfView(), aspect, 0.1, 1000.0);
+                    // Drawing near plane. Everything drawn is clipped to the plot box, which the camera orbits
+                    // at distance rho, so the near plane can sit halfway to the box instead of at 0.1. That spends
+                    // the depth buffer on the box and keeps coplanar objects apart (see computeSceneLayers3D).
+                    // Rays and unprojection keep 0.1 so picking and dragging behave exactly as before.
+                    get3DNearPlane() {
+                        // Imported WebGL meshes are not clipped to the box.
+                        if (this.webglMeshArchive?.ready) return 0.1;
+                        // Leave room for points, strokes and axis labels that sit slightly outside the box.
+                        const reach = this.bounds3D * Math.sqrt(3) * 1.02 + 0.5;
+                        const near = 0.5 * ((this.camera3D?.rho ?? 0) - reach);
+                        return Number.isFinite(near) && near > 0.1 ? Math.min(near, 500) : 0.1;
+                    }
+
+                    get3DProjectionMatrix(aspect, near=this.get3DNearPlane()) {
+                        const projection = Mat4.perspective(Mat4.create(), this.get3DFieldOfView(), aspect, near, 1000.0);
                         const hidden = document.body.classList.contains('sidebar-hidden') ||
                             document.body.classList.contains('annotation-sidebar-hidden');
                         const sidebar = document.getElementById('sidebar-background');
@@ -3842,7 +3917,7 @@ return anstemp;
                         const height = viewport.h || this.canvas.clientHeight;
                         const top = this.canvas.clientHeight - (viewport.y || 0) - height;
                         const aspect = width / height;
-                        const proj = this.get3DProjectionMatrix(aspect);
+                        const proj = this.get3DProjectionMatrix(aspect, 0.1);
 
                         const cam = this.camera3D;
                         const eye = {
@@ -3913,6 +3988,30 @@ return anstemp;
                             step,
                             precision: mag < 0 ? -mag : 0
                         };
+                    }
+
+                    // A closed cone (position + normal per vertex) with its base centred at base, pointing along the unit
+                    // vector direction.
+                    pushCone(vertices, base, direction, length, radius, segments = 24) {
+                        const [dx, dy, dz] = direction;
+                        const helper = Math.abs(dx) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+                        let ux = dy * helper[2] - dz * helper[1], uy = dz * helper[0] - dx * helper[2], uz = dx * helper[1] - dy * helper[0];
+                        const ul = Math.hypot(ux, uy, uz);
+                        ux /= ul; uy /= ul; uz /= ul;
+                        const vx = dy * uz - dz * uy, vy = dz * ux - dx * uz, vz = dx * uy - dy * ux;
+                        const tip = [base[0] + dx * length, base[1] + dy * length, base[2] + dz * length];
+                        const slope = Math.hypot(length, radius), along = radius / slope, across = length / slope;
+                        const ring = i => {
+                            const t = 2 * Math.PI * i / segments, c = Math.cos(t), s = Math.sin(t);
+                            const rx = ux * c + vx * s, ry = uy * c + vy * s, rz = uz * c + vz * s;
+                            return {p: [base[0] + rx * radius, base[1] + ry * radius, base[2] + rz * radius],
+                                n: [rx * across + dx * along, ry * across + dy * along, rz * across + dz * along]};
+                        };
+                        for (let i = 0; i < segments; i++) {
+                            const a = ring(i), b = ring(i + 1), mid = ring(i + 0.5);
+                            vertices.push(...a.p, ...a.n, ...b.p, ...b.n, ...tip, ...mid.n);
+                            vertices.push(...base, -dx, -dy, -dz, ...b.p, -dx, -dy, -dz, ...a.p, -dx, -dy, -dz);
+                        }
                     }
 
                     pushBox(vertices, x1, y1, z1, x2, y2, z2, r, g, b) {
@@ -3991,6 +4090,7 @@ return anstemp;
                     startEditEntry(index) {
                         if (index < 0 || index >= this.entries.length)
                             return;
+                        if(this.entries[index].type==='geometry' && !this.canEditGeometry())return;
                         this.editingEntryIndex = index;
                         const entry = this.entries[index];
                         // Keep the complete mathematical source, including point references.
@@ -4008,13 +4108,14 @@ return anstemp;
                         }
 
                         if (typeof window.globalOpenKeyboardForEdit === 'function') {
-                            window.globalOpenKeyboardForEdit(stringToEdit);
+                            window.globalOpenKeyboardForEdit(stringToEdit,entry.mathFactorials);
                         } else {
                             console.error("globalOpenKeyboardForEdit function is not defined on window.");
                         }
                     }
 
                     getGeometryEntryCategory(entry) {
+                        if (entry.spatial) return '3d:'+ArchSpatial.cmd.specs.get(entry.spatial.op).output;
                         const categories = {
                             point: ['point', 'midpoint', 'intersect'],
                             line: ['segment', 'ray', 'line', 'vector', 'perpendicularline', 'parallelline', 'anglebisector', 'fitline', 'tangent'],
@@ -4038,17 +4139,21 @@ return anstemp;
                         return this.entries.some(candidate => candidate !== entry && candidate.type === 'geometry' && ((candidate.objectDependencies || []).includes(reference) || (candidate.dependencies || []).includes(reference) || (candidate.onObjectName && candidate.onObjectName.toLowerCase() === reference)));
                     }
 
-                    createEditedEntryWithoutOverwrite(expression, backupBeforeOp, message) {
+                    createEditedEntryWithoutOverwrite(expression, backupBeforeOp, message, mathFactorials=null,plotDimension=null) {
                         expression = this.prepareNewEntryExpression(expression);
                         const newEntry = this.parseInputInternal(expression.toLowerCase(), expression, -1);
                         if (!newEntry)
                             throw new Error("编辑后的表达式无效或解析失败。");
+                        ArchPlotDimension.apply(newEntry,plotDimension);
+                        this.applyNewPlotTransparency(newEntry);
                         if (newEntry.type === 'geometry') {
                             const nameMatch = expression.match(/^([a-zA-Z_][\w]*\s*\(\s*)([^,\s]+)/);
                             if (nameMatch && newEntry.name !== nameMatch[2])
                                 newEntry.expr = expression.replace(nameMatch[0], `${nameMatch[1]}${newEntry.name}`);
                         }
+                        this.setEntryFactorialNotation(newEntry,mathFactorials);
                         this.entries.push(newEntry);
+                        ArchSpatial.bindFacePlane(this,newEntry);
                         this.syncEntryAutoNumbers([...this.entries]);
                         this.recalculateAll();
                         if (newEntry.compilationError)
@@ -4089,7 +4194,7 @@ return anstemp;
                         return this.entries[index]?.expr === expression;
                     }
 
-                    applyEditToEntry(editedString) {
+                    applyEditToEntry(editedString,mathFactorials=null,plotDimension=null) {
                         const originalEditedInput = String(editedString).trim();
                         // Normalize mathematics before dispatch; text cards retain their content.
                         if (!['text', 'advanced_custom_function_definition'].includes(this.entries[this.editingEntryIndex]?.type))
@@ -4099,6 +4204,20 @@ return anstemp;
                             return;
                         }
 
+                        const original=this.entries[this.editingEntryIndex];
+                        if(original.type==='text' && editedString.trim() && !editedString.trimStart().startsWith('//') &&
+                            !editedString.trimStart().toLowerCase().startsWith('data:image')) {
+                            this.editingEntryIndex=-1;
+                            return this.addEntry(editedString,{fromText:original,mathFactorials,plotDimension});
+                        }
+                        if(original.type==='geometry') {
+                            const declaration=this.getEntryInputDeclaration(editedString);
+                            if(declaration?.kind==='geometry' && declaration.name.toLowerCase()===original.name.toLowerCase() &&
+                                declaration.geometryType!==original.geometryType) {
+                                this.editingEntryIndex=-1;
+                                return this.addEntry(editedString,{mathFactorials});
+                            }
+                        }
                         const backupBeforeOp = this.saveSnapshot();
 
                         if (this._entryVirtual)
@@ -4112,8 +4231,10 @@ return anstemp;
                         const _preserveEntryState = (target, source) => {
                             if (!target || !source)
                                 return;
+                            ArchSpatial.inheritManaged(this,target,source);
                             if ('color' in source)
                                 target.color = source.color;
+                            if (Number.isSafeInteger(source.sidebarOrder)) target.sidebarOrder=source.sidebarOrder;
                             if ('gammaPolygonFill' in source) target.gammaPolygonFill = source.gammaPolygonFill;
                             if (source.styleExpressions) target.styleExpressions = source.styleExpressions;
                             if ('visible' in source)
@@ -4142,7 +4263,7 @@ return anstemp;
                                 target.labelMode = source.labelMode;
                             if ('labelText' in source)
                                 target.labelText = source.labelText;
-                            for (const field of ['showOnPlot', 'cardX', 'cardY', 'cardW', 'cardH'])
+                            for (const field of ['showOnPlot', 'cardX', 'cardY', 'cardW', 'cardH', 'showCoordinates'])
                                 if (field in source)
                                     target[field] = source[field];
                             const targetAutoNumberKind = this.getEntryAutoNumberKind(target);
@@ -4182,7 +4303,7 @@ return anstemp;
                                     if (!parsedOther)
                                         throw new Error("编辑后的表达式无效或解析失败。");
                                     if (this.hasGeometryDependencyOnEntry(entryBeingEdited)) {
-                                        this.createEditedEntryWithoutOverwrite(newExpr, backupBeforeOp, '已创建新的数学对象');
+                                        this.createEditedEntryWithoutOverwrite(newExpr, backupBeforeOp, '已创建新的数学对象',mathFactorials,plotDimension);
                                         return;
                                     }
                                     _preserveEntryState(parsedOther, entryBeingEdited);
@@ -4207,7 +4328,7 @@ return anstemp;
                                 if (!parsedEntry)
                                     throw new Error("编辑后的表达式无效或解析失败。");
                                 if (parsedEntry.type !== 'geometry' || this.getGeometryEntryCategory(parsedEntry) !== this.getGeometryEntryCategory(entryBeingEdited)) {
-                                    this.createEditedEntryWithoutOverwrite(newExpr, backupBeforeOp, '已创建新的几何对象');
+                                    this.createEditedEntryWithoutOverwrite(newExpr, backupBeforeOp, '已创建新的几何对象',mathFactorials);
                                     return;
                                 }
                                 const oldName = entryBeingEdited.name;
@@ -4268,21 +4389,23 @@ return anstemp;
                                     }
                                 }
                                 const parsedEntry = this.parseInputInternal(newExpr.toLowerCase(), newExpr, originalEntryIndex);
+                                ArchPlotDimension.apply(parsedEntry,plotDimension || (['x3d','y3d','implicit3d'].includes(entryBeingEdited.plotType)?'3d':null));
                                 const originalIs2D = ['y', 'x', 'implicit', 'parametric'].includes(entryBeingEdited.plotType);
                                 if (parsedEntry && parsedEntry.type === 'function') {
                                     const typeChanged = this.getEntryAutoNumberKind(parsedEntry) !== this.getEntryAutoNumberKind(entryBeingEdited);
                                     if (originalIs2D && typeChanged && this.hasGeometryDependencyOnEntry(entryBeingEdited)) {
-                                        this.createEditedEntryWithoutOverwrite(newExpr, backupBeforeOp, '已创建新的数学对象');
+                                        this.createEditedEntryWithoutOverwrite(newExpr, backupBeforeOp, '已创建新的数学对象',mathFactorials,plotDimension);
                                         return;
                                     }
                                     _preserveEntryState(parsedEntry, entryBeingEdited);
+                                    if(plotDimension)parsedEntry.extendTo3D=false;
                                     parsedEntry.creationOrder = this.entries[originalEntryIndex].creationOrder;
                                     this.entries[originalEntryIndex] = parsedEntry;
                                 } else {
                                     const funcDefAttempt = this.parseInputInternal(newExpr.toLowerCase(), newExpr, originalEntryIndex);
                                     if (funcDefAttempt && (funcDefAttempt.type === 'custom_function_definition' || funcDefAttempt.type === 'advanced_custom_function_definition')) {
                                         if (originalIs2D && this.hasGeometryDependencyOnEntry(entryBeingEdited)) {
-                                            this.createEditedEntryWithoutOverwrite(newExpr, backupBeforeOp, '已创建新的数学对象');
+                                            this.createEditedEntryWithoutOverwrite(newExpr, backupBeforeOp, '已创建新的数学对象',mathFactorials,plotDimension);
                                             return;
                                         }
                                         _preserveEntryState(funcDefAttempt, entryBeingEdited);
@@ -4290,7 +4413,7 @@ return anstemp;
                                         this.entries[originalEntryIndex] = funcDefAttempt;
                                     } else if (parsedEntry) {
                                         if (originalIs2D && this.hasGeometryDependencyOnEntry(entryBeingEdited)) {
-                                            this.createEditedEntryWithoutOverwrite(newExpr, backupBeforeOp, '已创建新的数学对象');
+                                            this.createEditedEntryWithoutOverwrite(newExpr, backupBeforeOp, '已创建新的数学对象',mathFactorials,plotDimension);
                                             return;
                                         }
                                         _preserveEntryState(parsedEntry, entryBeingEdited);
@@ -4326,12 +4449,16 @@ return anstemp;
                                     }
                                 }
                             }
+                            const editedEntry=this.entries[originalEntryIndex];
+                            ArchSpatial.bindFacePlane(this,editedEntry);
+                            if(entryBeingEdited.spatial?.op==='parallelplane')ArchSpatial.pruneFacePlanes(this);
+                            this.setEntryFactorialNotation(editedEntry,mathFactorials);
                             this.recalculateAll();
                             if (this.syncPolyeqVertexPoints())
                                 this.recalculateAll();
 
-                            if (this.entries[originalEntryIndex] && this.entries[originalEntryIndex].compilationError) {
-                                throw new Error(this.entries[originalEntryIndex].compilationError);
+                            if (editedEntry.compilationError) {
+                                throw new Error(editedEntry.compilationError);
                             }
 
                             this.undoStack.push(backupBeforeOp);
@@ -4340,10 +4467,13 @@ return anstemp;
                             this.redoStack = [];
                             this.updateHistoryButtons();
 
+                            this.editingEntryIndex = -1;
+                            return editedEntry;
                         } catch (err) {
                             this.applySnapshot(backupBeforeOp);
                             this.editingEntryIndex = -1;
-                            this.addEntry('//' + originalEditedInput);
+                            if (entryBeingEdited.spatial || entryBeingEdited.type==='point_list' || ArchSpatial.cmd.identify(editedString)) this.showTopPrompt(err.message,true);
+                            else this.addEntry('//' + originalEditedInput);
                         }
                         this.editingEntryIndex = -1;
                     }
@@ -4619,7 +4749,7 @@ return anstemp;
                     ensureMathVariables(dependencies) {
                         const known=this.getMathSymbolNames();
                         for(const name of dependencies || []) {
-                            if(name.length!==1 || !this.allowedVariableKeys.has(name) || known.has(name))continue;
+                            if(name.length!==1 || !this.allowedVariableKeys.has(name) || known.has(name) || this.entries.some(e=>e.spatial && e.name.toLowerCase()===name))continue;
                             this.entries.push({type:'variable',name,key:name,expr:`${name}=1`,processedExpr:'1',value:1,
                                 dependencies:[],isEditableIndependent:true,isAutoCreatedVariable:true,min:-2,max:2,step:.05,
                                 playState:0,playDirection:1,playMode:0,hasLargeOps:false});
@@ -4680,7 +4810,10 @@ return anstemp;
                             const onGlContextRestored = event => {
                                 try {
                                     this.initWebGL();
-                                    if (event.target === this.canvas) this.webglMeshArchive?.load();
+                                    if (event.target === this.canvas) {
+                                        ArchSpatialView.reset(this);
+                                        this.webglMeshArchive?.load();
+                                    }
 
                                     if (this.cache3D) {
                                         this.cache3D.axes = null;
@@ -4797,7 +4930,7 @@ return anstemp;
                         return this.autonameByPrefix('array');
                     }
 
-                    parsePointList(originalInput, ignoreIndex=-1) {
+                    parsePointList(originalInput, ignoreIndex=-1, plotHue) {
                         const name = this.autonamePointList();
                         const entry = {
                             type: 'point_list',
@@ -4808,7 +4941,7 @@ return anstemp;
                             segments: [],
                             dependencies: [],
                             color: {
-                                h: Math.floor(Math.random() * 101),
+                                h: plotHue ?? Math.floor(Math.random() * 101),
                                 s: 100,
                                 b: 85,
                                 a: 0
@@ -4852,9 +4985,8 @@ return anstemp;
                                 items.push('/');
                                 currentStr = '';
                             } else {
-                                if (parenLevel > 0 || char.trim() !== '') {
-                                    currentStr += char;
-                                }
+                                if(parenLevel>0)currentStr+=char;
+                                else if(char.trim())throw new Error('坐标组之间只允许空白或断线符 /');
                             }
                         }
 
@@ -4866,72 +4998,33 @@ return anstemp;
                         let currentSegmentIndices = [];
                         const allDependencies = new Set();
 
-                        const parseCoordinates = (str) => {
-                            const inner = str.substring(1, str.length - 1);
-                            let pLevel = 0;
-                            let splitIndex = -1;
-                            for (let i = 0; i < inner.length; i++) {
-                                if (inner[i] === '(')
-                                    pLevel++;
-                                else if (inner[i] === ')')
-                                    pLevel--;
-                                else if (inner[i] === ',' && pLevel === 0) {
-                                    splitIndex = i;
-                                    break;
-                                }
+                        let dimension=0;
+                        for(const item of items) {
+                            if(item==='/' || /^\(x,x(?:,x)?\)$/i.test(item)) {
+                                if(currentSegmentIndices.length)entry.segments.push(currentSegmentIndices);
+                                currentSegmentIndices=[];
+                                continue;
                             }
-                            if (splitIndex === -1)
-                                throw new Error(`点坐标格式错误: ${str}`);
-                            return [inner.substring(0, splitIndex).trim(), inner.substring(splitIndex + 1).trim()];
+                            const coords=this.splitParametricArguments(item.slice(1,-1)).map(v=>v.trim());
+                            if(![2,3].includes(coords.length) || coords.some(v=>!v))
+                                throw new Error('点列中的每个点需要两个或三个非空坐标');
+                            if(dimension && dimension!==coords.length)throw new Error('同一点列的点须全部为二维或全部为三维');
+                            dimension=coords.length;
+                            const point={};
+                            coords.forEach((expr,i)=>{
+                                const axis='XYZ'[i],scalar=this.calcJSUtils.isNumericString(expr) || /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)[eE][+-]?\d+$/.test(expr);
+                                const deps=scalar?[]:this._extractDependenciesFromTokensWithLargeOps(this.improvedTokenize(expr,existingUserSymbolNamesForDepExtraction),[],
+                                    this.calcJSUtils.customFunctions,this.calcJSUtils.calc3,this.calcJSUtils.constants,this.calcJSUtils.calc1,this.allowedVariableKeys,
+                                    this.calcJSUtils.advancedCustomFunctions,this.calcJSUtils.advancedCustomFunctionNames,existingUserSymbolNamesForDepExtraction);
+                                point['raw'+axis]=expr;point['isNumeric'+axis]=scalar;point['value'+axis]=scalar?Number(expr):NaN;point['dependencies'+axis]=deps;
+                                for(const name of deps)allDependencies.add(name);
+                            });
+                            currentSegmentIndices.push(entry.pointCache.length);entry.pointCache.push(point);
                         }
-                        ;
-
-                        for (const item of items) {
-                            const isBreak = item === '/' || item.toLowerCase() === '(x,x)';
-                            if (isBreak) {
-                                if (currentSegmentIndices.length > 0) {
-                                    entry.segments.push(currentSegmentIndices);
-                                }
-                                currentSegmentIndices = [];
-                            } else {
-                                let rawX, rawY;
-                                try {
-                                    [rawX,rawY] = parseCoordinates(item);
-                                } catch (e) {
-                                    throw new Error(`点坐标格式错误: ${item}`);
-                                }
-
-                                const isNumericX = this.calcJSUtils.isNumericString(rawX);
-                                const isNumericY = this.calcJSUtils.isNumericString(rawY);
-
-                                const dependenciesX = isNumericX ? [] : this._extractDependenciesFromTokensWithLargeOps(this.improvedTokenize(rawX, existingUserSymbolNamesForDepExtraction), [], this.calcJSUtils.customFunctions, this.calcJSUtils.calc3, this.calcJSUtils.constants, this.calcJSUtils.calc1, this.allowedVariableKeys, this.calcJSUtils.advancedCustomFunctions, this.calcJSUtils.advancedCustomFunctionNames, existingUserSymbolNamesForDepExtraction);
-                                const dependenciesY = isNumericY ? [] : this._extractDependenciesFromTokensWithLargeOps(this.improvedTokenize(rawY, existingUserSymbolNamesForDepExtraction), [], this.calcJSUtils.customFunctions, this.calcJSUtils.calc3, this.calcJSUtils.constants, this.calcJSUtils.calc1, this.allowedVariableKeys, this.calcJSUtils.advancedCustomFunctions, this.calcJSUtils.advancedCustomFunctionNames, existingUserSymbolNamesForDepExtraction);
-
-                                dependenciesX.forEach(dep => allDependencies.add(dep));
-                                dependenciesY.forEach(dep => allDependencies.add(dep));
-
-                                const pointCacheEntry = {
-                                    rawX,
-                                    rawY,
-                                    isNumericX,
-                                    isNumericY,
-                                    valueX: isNumericX ? parseFloat(rawX) : NaN,
-                                    valueY: isNumericY ? parseFloat(rawY) : NaN,
-                                    dependenciesX,
-                                    dependenciesY,
-                                };
-
-                                const cacheIndex = entry.pointCache.length;
-                                entry.pointCache.push(pointCacheEntry);
-                                currentSegmentIndices.push(cacheIndex);
-                            }
-                        }
-                        if (currentSegmentIndices.length > 0) {
-                            entry.segments.push(currentSegmentIndices);
-                        }
-
+                        if(currentSegmentIndices.length)entry.segments.push(currentSegmentIndices);
+                        entry.listDimension=dimension||2;
                         this.ensureMathVariables(allDependencies);
-                        originalInput.replace(/\[\s*([^,\]\s]+)\s*,\s*[xy]\s*\]/gi,(_,name)=>allDependencies.add(name.toLowerCase()));
+                        originalInput.replace(/\[\s*([^,\]\s]+)\s*,\s*[xyz]\s*\]/gi,(_,name)=>allDependencies.add(name.toLowerCase()));
                         entry.dependencies = Array.from(allDependencies);
                         return entry;
                     }
@@ -4941,26 +5034,15 @@ return anstemp;
                             if (entry.type !== 'point_list')
                                 return;
 
-                            let changed = false;
-                            entry.pointCache.forEach(point => {
-                                if (!point.isNumericX) {
-                                    const newValueX = this.evaluateExpressionWithCalcJS(point.rawX, Object.fromEntries(this.variables));
-                                    if (point.valueX !== newValueX) {
-                                        point.valueX = newValueX;
-                                        changed = true;
-                                    }
-                                }
-                                if (!point.isNumericY) {
-                                    const newValueY = this.evaluateExpressionWithCalcJS(point.rawY, Object.fromEntries(this.variables));
-                                    if (point.valueY !== newValueY) {
-                                        point.valueY = newValueY;
-                                        changed = true;
-                                    }
-                                }
+                            let changed=false;
+                            const variables=Object.fromEntries(this.variables),axes=entry.listDimension===3?'XYZ':'XY';
+                            for(const point of entry.pointCache)for(const axis of axes) {
+                                if(point['isNumeric'+axis])continue;
+                                const value=this.evaluateExpressionWithCalcJS(point['raw'+axis],variables);
+                                if(!Object.is(value,point['value'+axis])){point['value'+axis]=value;changed=true;}
                             }
-                            );
-
-                            if (changed) {
+                            if(changed) {
+                                ArchSpatial.invalidate2D(entry);
                                 entry.webglVertices = null;
                             }
                         }
@@ -4968,7 +5050,7 @@ return anstemp;
                     }
 
                     plotPointListGL(entry, cssWidth, cssHeight) {
-                        if (this.is3DMode || entry.thickness === 0)
+                        if (this.is3DMode || entry.thickness === 0 || entry.listDimension===3 && !this.overlayDrawingEnabled)
                             return;
                         const isVisible = this.getEffectiveVisibility(entry);
                         if (!isVisible && !this.showHiddenMath)
@@ -4984,19 +5066,19 @@ return anstemp;
                         if (!entry.webglVertices || entry.lastUsedScale !== this.scale || entry.lastScaleX !== this.scaleX || entry.lastScaleY !== this.scaleY) {
                             entry.lastUsedScale = this.scale; entry.lastScaleX = this.scaleX; entry.lastScaleY = this.scaleY;
                             const vertices = [];
-                            for (const segment of entry.segments) {
-                                for (let i = 0; i < segment.length - 1; i++) {
-                                    const p1_cache = entry.pointCache[segment[i]];
-                                    const p2_cache = entry.pointCache[segment[i + 1]];
-
-                                    if (Number.isFinite(p1_cache.valueX) && Number.isFinite(p1_cache.valueY) && Number.isFinite(p2_cache.valueX) && Number.isFinite(p2_cache.valueY)) {
-
-                                        if (useQuads) {
-                                            vertices.push(...this.generateQuadVertices(p1_cache.valueX, p1_cache.valueY, p2_cache.valueX, p2_cache.valueY, lineThicknessMath));
-                                        } else {
-                                            vertices.push(p1_cache.valueX, p1_cache.valueY, p2_cache.valueX, p2_cache.valueY);
-                                        }
-                                    }
+                            const stroke=(a,b)=>{
+                                if(useQuads)vertices.push(...this.generateQuadVertices(a[0],a[1],b[0],b[1],lineThicknessMath));
+                                else vertices.push(a[0],a[1],b[0],b[1]);
+                            };
+                            for(const path of ArchSpatial.listShape(entry).paths) {
+                                let hasLength=false;
+                                for(let i=1;i<path.length;i++) {
+                                    const p=path[i-1],q=path[i];if(p[0]===q[0] && p[1]===q[1])continue;
+                                    stroke(p,q);hasLength=true;
+                                }
+                                if(!hasLength && path.length) {
+                                    const [x,y]=path[0],r=Math.max(1,entryThickness*.5)/this.scaleX;
+                                    stroke([x-r,y],[x+r,y]);
                                 }
                             }
                             entry.webglVertices = new Float32Array(vertices);
@@ -5051,32 +5133,27 @@ return anstemp;
                         if (this.categoryFilterIcon) {
                             this.categoryFilterIcon.src = this.categoryIcons[this.categoryFilterMode];
                         }
+                        if (this.categoryFilterBtn) {
+                            const label = '分类：' + this.categoryFilterLabels[this.categoryFilterMode];
+                            this.categoryFilterBtn.title = label;
+                            this.categoryFilterBtn.setAttribute('aria-label', label);
+                        }
                     }
 
                     updateOverlayPositions() {
-                        if (!this.fpsDisplay || !this.infoDisplay)
-                            return;
-
-                        this.fpsDisplay.style.display = 'block';
-
-                        if (!this.isTransparencyEnabled) {
-                            this.infoDisplay.style.display = 'none';
-                            return;
-                        } else {
-                            this.infoDisplay.style.display = '';
+                        const sidebarHidden = document.body.matches('.sidebar-hidden,.annotation-sidebar-hidden');
+                        const sidebar = document.getElementById('sidebar-background');
+                        const rect = !sidebarHidden && sidebar?.getBoundingClientRect();
+                        const fullscreen = sidebar?.classList.contains('fullscreen');
+                        const left = rect && !this.isPortraitMode && !fullscreen ? rect.right + 10 : 10;
+                        if (this.showFpsLabel) {
+                            const bottom = rect && this.isPortraitMode ? Math.max(10, innerHeight - rect.top + 8) : 10;
+                            this.canvasStatus.style.left = left + 'px';
+                            this.canvasStatus.style.bottom = bottom + 'px';
                         }
-
-                        const isSidebarHidden = document.body.classList.contains('sidebar-hidden');
-                        const isPortrait = this.isPortraitMode;
-                        const sidebarBg = document.getElementById('sidebar-background');
-                        const isFullscreen = sidebarBg && sidebarBg.classList.contains('fullscreen');
-
-                        if (isSidebarHidden || isPortrait || isFullscreen || !sidebarBg) {
-                            this.infoDisplay.style.left = '10px';
-                        } else {
-                            const sidebarRect = sidebarBg.getBoundingClientRect();
-                            const newLeft = sidebarRect.right + 10;
-                            this.infoDisplay.style.left = `${newLeft}px`;
+                        if (this.infoDisplay) {
+                            this.infoDisplay.style.display = this.isTransparencyEnabled ? '' : 'none';
+                            this.infoDisplay.style.left = left + 'px';
                         }
                     }
                     getEffectiveVisibility(entry) {
@@ -5093,10 +5170,16 @@ return anstemp;
                     saveSnapshot() {
                         const state = this.exportStateObject();
                         if (this.webglMeshArchive) delete state[this.webglMeshArchive.key];
+                        // Showing or hiding the sidebar moves the view to keep the graph in place (see updateCanvasPosition),
+                        // and the 2D centre is measured in the current layout. Snapshots leave both out, so a layout change is
+                        // never an undo step and restoring a step does not jump; applySnapshot puts them back.
+                        if (this.layoutViewShift && Number.isFinite(state.offsetX)) state.offsetX -= this.layoutViewShift;
+                        if (!state.is3DMode) delete state.viewportCenter2D;
                         return JSON.stringify(state, (key, value) => {
                             if (key === 'compiledFunc' || key === 'pdfDoc' || key === 'audioElem' || key === 'img' || key === 'func' || key === 'funcX' || key === 'funcY' || key === 'funcZ')
                                 return undefined;
-                            return value;
+                            // Large strings (image, PDF and audio data) are stored once for all history snapshots.
+                            return ArchUndoHistory.pack(key, value);
                         }
                         );
                     }
@@ -5136,8 +5219,25 @@ return anstemp;
                         if (!stateString)
                             return;
                         try {
-                            const loadedState = JSON.parse(stateString);
+                            const loadedState = JSON.parse(stateString, ArchUndoHistory.unpack);
+                            if (this.layoutViewShift && Number.isFinite(loadedState.offsetX)) loadedState.offsetX += this.layoutViewShift;
+                            const view2D = !loadedState.is3DMode && !loadedState.viewportCenter2D &&
+                                [loadedState.offsetX, loadedState.offsetY, loadedState.scale].every(Number.isFinite);
+                            if (view2D) {
+                                const center = this.getViewportCenter2D(), scale = loadedState.scale;
+                                loadedState.viewportCenter2D = {
+                                    x: (center.x - loadedState.offsetX) / (scale * (loadedState.axisScales?.x || 1)),
+                                    y: (loadedState.offsetY - center.y) / (scale * (loadedState.axisScales?.y || 1))
+                                };
+                            }
                             this.importStateObject(loadedState, {keepWebGLMesh: true});
+                            if (view2D && !this.is3DMode && (this.offset.x !== loadedState.offsetX || this.offset.y !== loadedState.offsetY)) {
+                                this.offset.x = loadedState.offsetX;
+                                this.offset.y = loadedState.offsetY;
+                                this.clearPlotData();
+                                this.annotationLayerDirty = true;
+                                this.requestDraw();
+                            }
                         } catch (e) {
                             console.error("Snapshot restore failed", e);
                         }
@@ -5150,12 +5250,12 @@ return anstemp;
                     }
 
                     updateHistoryButtons() {
-                        const undoBtn = document.getElementById('undo-btn-sidebar');
-                        const redoBtn = document.getElementById('redo-btn-sidebar');
+                        const undoBtn = document.getElementById('undo-btn');
+                        const redoBtn = document.getElementById('redo-btn');
                         if (undoBtn)
-                            undoBtn.classList.toggle('disabled', this.undoStack.length === 0);
+                            undoBtn.disabled = this.undoStack.length === 0;
                         if (redoBtn)
-                            redoBtn.classList.toggle('disabled', this.redoStack.length === 0);
+                            redoBtn.disabled = this.redoStack.length === 0;
                     }
 
                     /* [08.08] 引擎初始化与工具菜单
@@ -5176,7 +5276,6 @@ return anstemp;
                         this.showPointLabelsToggle = document.getElementById('show-point-labels-toggle');
                         this.showHiddenMathToggle = document.getElementById('show-hidden-math-toggle');
                         this.showHiddenGeoToggle = document.getElementById('show-hidden-geo-toggle');
-                        this.showCoordinateControlsToggle = document.getElementById('show-coordinate-controls-toggle');
                         this.bigscreenModeToggle = document.getElementById('bigscreen-mode-toggle');
                         this.annotationBgFadeFactor = 0;
                         this.geometrySnapToggle = document.getElementById('geometry-snap-toggle');
@@ -5243,6 +5342,10 @@ return anstemp;
                                 label: '坐标系设置',
                                 svgHtml: document.querySelector('#coordinate-settings-btn img')?.outerHTML || ''
                             }, {
+                                id: 'coord-lock-btn',
+                                label: '锁定坐标系',
+                                svg: document.getElementById('coord-lock-icon').src
+                            }, {
                                 id: 'screenshot-btn',
                                 label: '截图',
                                 svg: screenshotBtn ? screenshotBtn.querySelector('img')?.src : ''
@@ -5252,14 +5355,6 @@ return anstemp;
                                 svg: ( () => {
                                     const el = document.getElementById('selection-mode-btn');
                                     return el?.querySelector('img')?.src || '';
-                                }
-                                )()
-                            }, {
-                                id: 'anno-split-left',
-                                label: '开启/关闭编辑',
-                                svg: ( () => {
-                                    const el = document.getElementById('icon-edit-on');
-                                    return el?.src || '';
                                 }
                                 )()
                             }, {
@@ -5273,7 +5368,7 @@ return anstemp;
                             }, ];
                             const foldedLayer = menuDropdown.querySelector('.trm-folded');
                             const foldedControls = foldedLayer.querySelector('.trm-folded-controls');
-                            menuToggle.querySelectorAll('.trm-script-icon, .trm-menu-icon, .trm-ai-icon').forEach(control => {
+                            menuToggle.querySelectorAll('.trm-script-icon, .trm-menu-icon, .trm-ai-icon, .trm-mode-icon').forEach(control => {
                                 const clone = control.cloneNode(true);
                                 clone.removeAttribute('id');
                                 clone.removeAttribute('title');
@@ -5342,24 +5437,27 @@ return anstemp;
                                     if (viewRef.textEl)
                                         viewRef.textEl.textContent = is3D ? '2D' : '3D';
                                 }
-                                const annoRef = itemRefs['anno-split-left'];
-                                if (annoRef) {
-                                    annoRef.labelEl.textContent = self.isAnnotationEditingEnabled ? '禁用批注编辑' : '开启批注编辑';
-                                    const stateIcon = document.getElementById(self.isAnnotationEditingEnabled ? 'icon-edit-off' : 'icon-edit-on');
-                                    if (annoRef.imgEl && stateIcon)
-                                        annoRef.imgEl.src = stateIcon.src;
-                                }
+                                const lockRef = itemRefs['coord-lock-btn'];
+                                lockRef.labelEl.textContent = self.isCoordLocked ? '解锁坐标系' : '锁定坐标系';
+                                lockRef.imgEl.src = document.getElementById('coord-lock-icon').src;
                                 ['screenshot-btn', 'selection-mode-btn', 'anno-split-right'].forEach(id => {
                                     if (itemRefs[id])
                                         itemRefs[id].div.style.display = is3D ? 'none' : '';
                                 }
                                 );
-                                if (annoRef) {
-                                    annoRef.div.style.display = '';
-                                    annoRef.div.classList.toggle('disabled', self.isAnnotationEditingBlocked());
-                                }
                                 if (itemRefs['anno-split-right'] && self.isAnnotationEditingBlocked())
                                     itemRefs['anno-split-right'].div.style.display = 'none';
+                                // Entries the coordinate pill at the bottom right already offers stay out of the menu while
+                                // that pill is on screen (portrait layouts hide it, and then the menu keeps them).
+                                const onScreen = element => {
+                                    if (!element || !element.getClientRects().length) return false;
+                                    const style = getComputedStyle(element), rect = element.getBoundingClientRect();
+                                    return style.visibility !== 'hidden' && Number(style.opacity) > 0 && rect.width > 0 && rect.height > 0 &&
+                                        rect.right > 0 && rect.bottom > 0 && rect.left < innerWidth && rect.top < innerHeight;
+                                };
+                                for (const [item, control] of [['view-mode-toggle-circle', 'dimension-toggle-btn'], ['coord-lock-btn', 'coord-lock-btn'], ['coordinate-settings-btn', 'coordinate-settings-btn']])
+                                    if (itemRefs[item])
+                                        itemRefs[item].div.style.display = onScreen(document.getElementById(control)) ? 'none' : '';
                             }
 
                             const R2 = 18
@@ -5397,7 +5495,7 @@ return anstemp;
                             function calcPath() {
                                 const rect = menuToggle.getBoundingClientRect();
                                 w1 = rect.width || 50;
-                                h1 = rect.height || (menuToggle.classList.contains('ai-entry-hidden') ? 50 : 100) + (menuToggle.classList.contains('has-script-control') ? 50 : 0);
+                                h1 = rect.height || (menuToggle.classList.contains('ai-entry-hidden') ? 50 : 100) + (menuToggle.classList.contains('has-script-control') ? 50 : 0) + (menuToggle.classList.contains('has-mode-control') ? 50 : 0);
                                 x1 = rect.left + w1 / 2;
                                 y1 = rect.top + h1 / 2;
                                 foldedControls.style.height = h1 + 'px';
@@ -5689,7 +5787,7 @@ return anstemp;
                             });
 
                             menuToggle.addEventListener('click', (e) => {
-                                if (e.target.closest('.trm-ai-icon, .trm-script-icon'))
+                                if (e.target.closest('.trm-ai-icon, .trm-script-icon, .trm-mode-icon'))
                                     return;
                                 e.stopPropagation();
                                 openMenu();
@@ -5722,6 +5820,7 @@ return anstemp;
                         }
 
                         this.isAndroidDevice = isAndroidDevice;
+                        document.body.classList.toggle('arch-android',isAndroidDevice);
                         this.immersiveGlowLevel = 0;
                         this.userImmersiveGlowLevel = this.immersiveGlowLevel;
                         this.isTransparencyEnabled = this.immersiveGlowLevel > 0;
@@ -5825,6 +5924,13 @@ return anstemp;
                                 this.annotationColorBtn.classList.toggle('active', this.isAnnotationMenuExpanded);
                             }
                             );
+                            // Touching the canvas in annotation mode folds the colour panel away.
+                            this.canvas.addEventListener('pointerdown', () => {
+                                if (this.currentUIMode !== 'annotation' || !this.isAnnotationMenuExpanded) return;
+                                this.isAnnotationMenuExpanded = false;
+                                this.annotationMenu.classList.remove('expanded');
+                                this.annotationColorBtn.classList.remove('active');
+                            });
                         }
 
                         if (this.fileNameDisplay) {
@@ -5895,63 +6001,54 @@ return anstemp;
                         this.initializeStatisticsUI();
                         this.recalculateStatistics();
 
-                        this.isAnnotationEditingEnabled = true;
-                        const annoSplitLeft = document.getElementById('anno-split-left');
                         const annoSplitRight = document.getElementById('anno-split-right');
-                        const iconEditOn = document.getElementById('icon-edit-on');
-                        const iconEditOff = document.getElementById('icon-edit-off');
+                        // The operation mode button lives in the status pill. When that pill is hidden
+                        // (phone, foldable and large-screen layouts) a copy sits under the top-right AI entry.
                         const updateEditIcon = () => {
-                            if (iconEditOn && iconEditOff) {
-                                iconEditOn.style.display = this.isAnnotationEditingEnabled ? 'none' : 'block';
-                                iconEditOff.style.display = this.isAnnotationEditingEnabled ? 'block' : 'none';
+                            const dim = this.operationDimension();
+                            const mode = ArchOperationModes.find(dim, this.getOperationMode(dim));
+                            const title = `${dim === '3d' ? '三维' : '二维'}操作模式：${mode.label}（点击切换）`;
+                            for (const button of [document.getElementById('var-lock-btn'), ...document.querySelectorAll('.trm-mode-icon')]) {
+                                button.title = title;
+                                button.setAttribute('aria-label', title);
+                                button.dataset.operationMode = `${dim}-${mode.key}`;
+                                const image = button.querySelector('img');
+                                if (image && image.getAttribute('src') !== mode.icon)
+                                    image.src = mode.icon;
                             }
-                            const pillEditIcon = document.getElementById('pill-edit-icon');
-                            const varLockBtn = document.getElementById('var-lock-btn');
-                            if (pillEditIcon) {
-                                const srcIcon = this.isAnnotationEditingEnabled ? iconEditOff : iconEditOn;
-                                if (srcIcon && srcIcon.src)
-                                    pillEditIcon.src = srcIcon.src;
-                            }
-                            if (varLockBtn) {
-                                varLockBtn.title = this.isAnnotationEditingEnabled ? '禁止批注编辑' : '开启批注编辑';
-                            }
+                            this.syncOperationModeControl();
                             this.updateZViewControls();
+                            ArchSpatialUI.syncEditControl(this);
                         }
                         ;
 
                         this.updateAnnotationEditIcon = updateEditIcon;
                         this.initializeZViewControls();
                         this.updateAnnotationEditingAvailability();
-                        if (annoSplitLeft) {
-                            updateEditIcon();
-
-                            annoSplitLeft.addEventListener('click', (e) => {
-                                e.stopPropagation();
-                                if (this.isAnnotationEditingBlocked())
-                                    return;
-                                this.isAnnotationEditingEnabled = !this.isAnnotationEditingEnabled;
-                                updateEditIcon();
-
-                                if (!this.isAnnotationEditingEnabled && this.selectedAnnotationIndex !== -1) {
-                                    this.selectedAnnotationIndex = -1;
-                                    this.updateAnnotationEditMenu();
-                                    this.requestDraw();
-                                }
+                        updateEditIcon();
+                        const modeButton = document.getElementById('top-right-mode-btn');
+                        modeButton?.addEventListener('click', event => {
+                            event.stopPropagation();
+                            this.cycleOperationMode();
+                        });
+                        modeButton?.addEventListener('keydown', event => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                this.cycleOperationMode();
                             }
-                            );
-                        }
+                        });
 
                         if (annoSplitRight) {
                             annoSplitRight.addEventListener('click', (e) => {
                                 archInstance.clearSelection();
                                 e.stopPropagation();
 
-                                let returnMode = archInstance.currentUIMode;
+                                // Leaving annotation mode returns to the sidebar mode that was open before it.
+                                const returnMode = archInstance.currentUIMode;
 
-                                if (archInstance.currentUIMode === 'plot') {
-                                    returnMode = 'geometry';
+                                if (archInstance.currentUIMode === 'plot')
                                     archInstance.setUIMode('geometry');
-                                }
 
                                 archInstance.enterAnnotationMode(returnMode);
                             }
@@ -6021,7 +6118,7 @@ return anstemp;
                         const ndcX = ((mouseX - viewport.x) / viewport.w) * 2 - 1;
                         const ndcY = ((canvasHeight - mouseY - viewport.y) / viewport.h) * 2 - 1;
                         const aspect = viewport.w / viewport.h;
-                        const proj = this.get3DProjectionMatrix(aspect);
+                        const proj = this.get3DProjectionMatrix(aspect, 0.1);
 
                         const cam = this.camera3D;
                         const eye = {
@@ -6085,22 +6182,24 @@ return anstemp;
                         if (!displayContainer)
                             return;
 
-                        if (!this.geometryMeasurementDisplayEnabled) {
-                            displayContainer.innerHTML = '';
-                            displayContainer.style.display = 'none';
+                        if(this.sidebar.contains(displayContainer) && this.deferCanvasSidebar('measurement'))return;
+                        if (!this.geometryMeasurementDisplayEnabled || this.is3DMode && !this.overlayDrawingEnabled) {
+                            if (displayContainer.firstChild) displayContainer.replaceChildren();
+                            if (displayContainer.style.display !== 'none') displayContainer.style.display = 'none';
                             return;
                         }
 
                         const measurementEntries = this.entries.filter(e => e.type === 'geometry' && ['length', 'angle', 'area', 'isparallel', 'isperpendicular', 'isconcyclic'].includes(e.geometryType) && e.isMeaningful && e.visible);
 
                         if (measurementEntries.length === 0) {
-                            displayContainer.innerHTML = '';
-                            displayContainer.style.display = 'none';
+                            if (displayContainer.firstChild) displayContainer.replaceChildren();
+                            if (displayContainer.style.display !== 'none') displayContainer.style.display = 'none';
                             return;
                         }
 
                         displayContainer.style.display = 'block';
-                        displayContainer.innerHTML = measurementEntries.map(entry => `<div>${entry.detailsString || ''}</div>`).join('');
+                        const html = measurementEntries.map(entry => `<div>${entry.detailsString || ''}</div>`).join('');
+                        if (!displayContainer.firstChild || this._measurementHTML !== html) displayContainer.innerHTML = this._measurementHTML = html;
                     }
 
                     /* [08.09] 布局与全局事件绑定
@@ -6383,10 +6482,6 @@ return anstemp;
                             setPos(viewToggle, 0, false);
                         }
 
-                        const plotPill = document.getElementById('plot-actions-pill');
-                        if (plotPill) {
-                            plotPill.style.display = (isSidebarVisible && !this.isPortraitMode && mode === 'plot') ? 'flex' : 'none';
-                        }
                         const portraitNavBtn = document.getElementById('portrait-nav-toggle-btn');
                         if (portraitNavBtn) {
                             portraitNavBtn.style.display = (this.isPortraitMode && isSidebarVisible) ? 'flex' : 'none';
@@ -6478,11 +6573,10 @@ return anstemp;
                             const wasEffectivelyHidden = this.lastSidebarHiddenState || this.lastAnnotationSidebarHiddenState;
 
                             if (wasEffectivelyHidden !== isEffectivelyHidden) {
-                                if (isEffectivelyHidden) {
-                                    this.offset.x += sidebarWidth;
-                                } else {
-                                    this.offset.x -= sidebarWidth;
-                                }
+                                const shift = isEffectivelyHidden ? sidebarWidth : -sidebarWidth;
+                                this.offset.x += shift;
+                                // Layout, not an edit: undo snapshots store the view without this shift.
+                                this.layoutViewShift = (this.layoutViewShift || 0) + shift;
                             }
                         }
                         this.lastSidebarHiddenState = isSidebarHidden;
@@ -6622,9 +6716,9 @@ return anstemp;
                         this.canvas.addEventListener('touchend', e => this.handleInteractionEnd(e));
                         this.canvas.addEventListener('touchcancel', e => this.handleInteractionEnd(e));
                         window.addEventListener('blur', () => {
-                            if (this.is3DMode && (this.isDragging3D || this.isZooming3D))
+                            if (this.isDragging3D || this.isZooming3D || this.isPanning || this.draggingPoint || this.selectionState.isMoving)
                                 this.handleInteractionEnd({
-                                    type: 'blur'
+                                    type: this.is3DMode?'blur':'mouseup'
                                 });
                         }
                         );
@@ -6655,6 +6749,23 @@ return anstemp;
                         }
                         );
                         this.entryList.addEventListener('click', e => this.handleEntryListClick(e));
+                        this.entryList.addEventListener('change', e=>{
+                            if(e.target.matches('.point-coordinates-toggle')) {
+                                const entry=this.entries[Number(e.target.closest('.entry-item')?.dataset.index)];
+                                if(!entry || !!entry.showCoordinates===e.target.checked)return;
+                                this.pushSnapshot();
+                                if(e.target.checked)entry.showCoordinates=true;else delete entry.showCoordinates;
+                                this.requestDraw();
+                                return;
+                            }
+                            if(!e.target.matches('.circle-fill-toggle'))return;
+                            const entry=this.entries[Number(e.target.closest('.entry-item')?.dataset.index)];
+                            if(!ArchSpatial.canFillInterior(entry) || ArchSpatial.interiorFilled(entry)===e.target.checked)return;
+                            this.pushSnapshot();
+                            entry.circleFilled=e.target.checked;
+                            if(entry.circleFilled && entry.color.a<50)this.setStyleParameters(entry,{a:50});
+                            this.recalculateAll();
+                        });
 
                         this.preferredColorSlider = new CustomSlider('preferred-color-slider-container',{
                             min: 0,
@@ -6662,10 +6773,12 @@ return anstemp;
                             step: 1,
                             value: this.preferredColorValue,
                             type: 'hue',
-                            onInput: e => {
+                            onInput: e => this.updatePreferredColorValueLabel(e.target.options.value),
+                            onChange: e => {
+                                const value = e.target.options.value;
+                                if (value === this.preferredColorValue) return;
                                 this._bdfzThemeId = null;
-                                this.preferredColorValue = e.target.options.value;
-                                this.updatePreferredColorValueLabel();
+                                this.preferredColorValue = value;
                                 this.applyThemeColors();
                             }
                         });
@@ -6821,7 +6934,7 @@ return anstemp;
                             const slider = this.explicitPrecisionSlider;
                             const {min, max} = slider.options;
                             if (window.globalOpenKeyboardForValue) {
-                                window.globalOpenKeyboardForValue(slider.options.value, (valStr) => {
+                                window.globalOpenKeyboardForValue(Number(Number(slider.options.value).toFixed(1)), (valStr) => {
                                     const newValue = this._parseOrEvaluateInput(valStr);
                                     if (newValue !== null) {
                                         if (Number.isFinite(newValue) && newValue >= min && newValue <= max) {
@@ -6839,7 +6952,7 @@ return anstemp;
                             const slider = this.implicitPrecisionSlider;
                             const {min, max} = slider.options;
                             if (window.globalOpenKeyboardForValue) {
-                                window.globalOpenKeyboardForValue(slider.options.value, (valStr) => {
+                                window.globalOpenKeyboardForValue(Number(Number(slider.options.value).toFixed(1)), (valStr) => {
                                     const newValue = this._parseOrEvaluateInput(valStr);
                                     if (newValue !== null) {
                                         if (Number.isFinite(newValue) && newValue >= min && newValue <= max) {
@@ -6909,8 +7022,8 @@ return anstemp;
                         );
 
                         document.getElementById('smart-color-inversion-toggle').addEventListener('change', e => {
-                            if (this.is3DMode) {this.syncSmartColorInversionControl();return;}
                             this.smartColorInversionEnabled = e.target.checked;
+                            this._auxiliary3DDirty = true;
                             this.annotationBatchesDirty = true;
                             this.annotationLayerDirty = true;
                             this.clearPlotData();
@@ -6921,6 +7034,7 @@ return anstemp;
                         );
                         this.overlayDrawingToggle.addEventListener('change', e => {
                             this.overlayDrawingEnabled = e.target.checked;
+                            this.updateGeometryMeasurementDisplay();
                             this.clearPlotData();
                             this.recalculateAll();
                             this.requestDraw();
@@ -6931,6 +7045,7 @@ return anstemp;
                             this.performanceModeToggle.checked = this.performanceModeEnabled;
                             this.performanceModeToggle.addEventListener('change', e => {
                                 this.performanceModeEnabled = e.target.checked;
+                                document.body.classList.toggle('arch-playback-surface',this.globalPlayState===1 && this.performanceModeEnabled);
                                 if (!this.performanceModeEnabled && this.isZooming) {
                                     clearTimeout(this.zoomEndTimeout);
                                     this.stopSmoothZooming();
@@ -6973,14 +7088,20 @@ return anstemp;
                             this.requestDraw();
                         }
                         );
-                        if (this.showCoordinateControlsToggle) {
-                            this.showCoordinateControlsToggle.addEventListener('change', e => {
-                                this.showCoordinateControls = e.target.checked;
-                                if (typeof updateFloatingButtons === 'function')
-                                    updateFloatingButtons();
-                            }
-                            );
-                        }
+                        const fpsToggle = document.getElementById('show-fps-label-toggle');
+                        const fpsPreference = 'arch.showFpsLabel';
+                        try { fpsToggle.checked = window.ArchGammaAgent.storage.getItem(fpsPreference) === 'true'; } catch (_) {}
+                        const syncFpsVisibility = () => {
+                            this.showFpsLabel = fpsToggle.checked;
+                            this.canvasStatus.hidden = !this.showFpsLabel;
+                            this.updateOverlayPositions();
+                        };
+                        syncFpsVisibility();
+                        fpsToggle.addEventListener('change', () => {
+                            syncFpsVisibility();
+                            try { window.ArchGammaAgent.storage.setItem(fpsPreference, String(fpsToggle.checked)); } catch (_) {}
+                            this.requestDraw();
+                        });
                         if (this.bigscreenModeToggle) {
                             this.bigscreenModeToggle.addEventListener('change', e => {
                                 this.bigscreenMode = e.target.checked;
@@ -7097,7 +7218,7 @@ return anstemp;
                                 if (!item)
                                     return;
                                 const swatchIdx = parseInt(item.dataset.annoSwatchIdx, 10);
-                                const swatch = PRESET_SWATCHES[swatchIdx];
+                                const swatch = this.paletteSwatches[swatchIdx];
                                 const isEditing = this.selectedAnnotationIndex !== -1 && this.currentUIMode !== 'annotation';
 
                                 if (isEditing) {
@@ -7147,6 +7268,7 @@ return anstemp;
                         document.addEventListener('keydown', (e) => {
                             if (e.key === 'Backspace' && this.selectedAnnotationIndex !== -1) {
                                 e.preventDefault();
+                                this.pushSnapshot();
                                 this.annotations.splice(this.selectedAnnotationIndex, 1);
                                 this.annotationBatchesDirty = true;
                                 this.annotationLayerDirty = true;
@@ -7165,7 +7287,7 @@ return anstemp;
 
                         const settingsPanel = document.getElementById('settings-panel');
                         if (settingsPanel) {
-                            this.settingsNavControl = this.setupSegmentedControl('settings-nav-control', 'appearance', (val) => {
+                            this.settingsNavControl = this.setupSegmentedControl('settings-nav-control', 'common', (val) => {
                                 settingsPanel.querySelectorAll('.settings-panel-content').forEach(panel => panel.classList.remove('active'));
                                 const contentPanel = document.getElementById(`settings-panel-${val}`);
                                 if (contentPanel) {
@@ -7424,6 +7546,7 @@ return anstemp;
                      * 分发交互起止和移动，协调视口、对象拖动、命中高亮与触屏手势。
                      */
                     handleInteractionStart(e) {
+
                         if (window.isKeyboardOpen && (e.target === this.canvas || e.target.id === 'canvas-container')) {
                             if (typeof window.closeKeyboard === 'function') {
                                 window.closeKeyboard(false);
@@ -7451,7 +7574,7 @@ return anstemp;
                             }
                             this.twoFinger3D = null;
                             this.isDragging3D = true;
-                            const hit = this.isCoordLocked ? null : this.getRayPlaneIntersection(coords.x, coords.y);
+                            const hit = this.isCoordLocked || !this.canPan3D() ? null : this.getRayPlaneIntersection(coords.x, coords.y);
                             const plane = hit && this.getXYDragPlane3D();
                             if (hit && plane.visible && hit.x>=plane.minX && hit.x<=plane.maxX && hit.y>=plane.minY && hit.y<=plane.maxY) {
                                 this.dragMode3D = 'pan';
@@ -7588,13 +7711,14 @@ return anstemp;
                                 const entry = this.entries[i];
                                 if (entry.type === 'geometry' && entry.geometryType === 'point' && entry.isMeaningful && this.getEffectiveVisibility(entry) && !this.isHiddenByCheckbox(entry)) {
                                     const isDraggable = this.isPointDraggable(entry);
-                                    if (this.canEditAnnotations() && isDraggable && !(this.stylusModeEnabled && this.currentPointerType !== 'pen')) {
+                                    if (this.canEditGeometry() && isDraggable && !(this.stylusModeEnabled && this.currentPointerType !== 'pen')) {
                                         const pointScreenX = this.offset.x + entry.x_val * this.scaleX;
                                         const pointScreenY = this.offset.y - entry.y_val * this.scaleY;
                                         const dist = Math.sqrt((coords.x - pointScreenX) ** 2 + (coords.y - pointScreenY) ** 2);
                                         if (dist <= hitRadius) {
                                             this.selectedPointIndex = i;
                                             this.draggingPoint = true;
+                                            this.pointDragMoved = false;
                                             this.canvas.style.cursor = 'move';
                                             this.selectedAnnotationIndex = -1;
                                             this.annotationInteraction.type = null;
@@ -7711,9 +7835,9 @@ return anstemp;
                                             };
                                             entry.playState = entry.playState === 1 ? 0 : 1;
                                             if (entry.playState === 1)
-                                                this.recalculateAll();
+                                                this.recalculateAll({updateSidebar:false});
                                             this.updateGlobalPlayState();
-                                            this.updateEntryList();
+                                            this.refreshPlaybackControl(entry);
                                             this.requestDraw();
                                             if (e.cancelable)
                                                 e.preventDefault();
@@ -8039,6 +8163,7 @@ return anstemp;
                     }
 
                     handleInteractionMove(e) {
+
                         if (this.isCoordLocked && !this.is3DMode) {
                             if (e.touches?.length === 2 && this.touchState.pinching) {
                                 if (e.cancelable) e.preventDefault();
@@ -8312,7 +8437,7 @@ return anstemp;
                     }
 
                     canDetectObjectTap() {
-                        return this.canEditAnnotations() && !['code', 'statistics'].includes(this.currentUIMode);
+                        return this.canEditGeometry() && !['code', 'statistics'].includes(this.currentUIMode);
                     }
 
                     getHighlightedThickness(thickness) {
@@ -8321,7 +8446,7 @@ return anstemp;
 
                     getPlotEntryThickness(entry) {
                         const baseThickness = this.highPerformancePlottingEnabled ? 1 : (entry.thickness ?? 3);
-                        return (this.plotHoverObject === entry || this.plotTapHighlightObject === entry) ? this.getHighlightedThickness(baseThickness) : baseThickness;
+                        return this.isPlotHighlighted(entry) ? this.getHighlightedThickness(baseThickness) : baseThickness;
                     }
 
                     invalidatePlotEntryHighlight(entry) {
@@ -8332,7 +8457,30 @@ return anstemp;
                             entry.webglVertices = null;
                     }
 
+                    // Hovered, tapped, or picked by the running geometry tool: drawn thicker in its own colour.
+                    isPlotHighlighted(entry) {
+                        return !!entry && (this.plotHoverObject === entry || this.plotTapHighlightObject === entry || !!this.plotConstructionSelection?.has(entry));
+                    }
+
+                    // A function, equation or curve picked as an operand of a construction stays highlighted until the
+                    // construction is finished or cancelled, like a picked geometry object.
+                    selectPlotObjectForConstruction(entry) {
+                        if (!entry) return;
+                        (this.plotConstructionSelection ||= new Set()).add(entry);
+                        this.invalidatePlotEntryHighlight(entry);
+                        this.requestDraw();
+                    }
+
+                    clearPlotConstructionSelection() {
+                        const selected = this.plotConstructionSelection;
+                        if (!selected?.size) return;
+                        this.plotConstructionSelection = new Set();
+                        selected.forEach(entry => this.invalidatePlotEntryHighlight(entry));
+                        this.requestDraw();
+                    }
+
                     setPlotHoverObject(entry) {
+                        if (!entry) this.updatePlotHoverHint(null);
                         if (this.plotHoverObject === entry)
                             return;
                         const previous = this.plotHoverObject;
@@ -8372,7 +8520,7 @@ return anstemp;
                     }
 
                     updateGeometryHover(coords) {
-                        if ((!this.canEditAnnotations() && !this.geometryInteractionState.active) || !this.geometryHoverActive || this.currentUIMode !== 'geometry' || this.draggingPoint || this.selectionState.isSelecting || this.is3DMode) {
+                        if ((!this.canEditGeometry() && !this.geometryInteractionState.active) || !this.geometryHoverActive || this.currentUIMode !== 'geometry' || this.draggingPoint || this.selectionState.isSelecting || this.is3DMode) {
                             if (this.geometryHoverObject) {
                                 this.geometryHoverObject = null;
                                 this.requestDraw();
@@ -8390,9 +8538,40 @@ return anstemp;
                         }
                         const plotHit = !hoverObject && !annotationHit ? this.findPlotObjectNearClick(coords) : null;
                         this.setPlotHoverObject(plotHit ? plotHit.object : null);
+                        this.updatePlotHoverHint(plotHit, coords);
+                    }
+
+                    // The hovered function, equation, inequality, parametric curve or point list is named beside the
+                    // pointer, so the object a tap or a geometry tool will pick is clear before clicking.
+                    updatePlotHoverHint(hit, coords) {
+                        let node = this._plotHoverHint;
+                        if (!hit?.object || !coords) {
+                            node?.classList.remove('show');
+                            return;
+                        }
+                        if (!node) {
+                            node = this._plotHoverHint = document.createElement('div');
+                            node.id = 'plot-hover-hint';
+                            node.setAttribute('aria-hidden', 'true');
+                            document.body.append(node);
+                        }
+                        const entry = hit.object, kind = this.getEntryAutoNumberKind(entry);
+                        const type = kind === 'plist' ? '点列' : kind === 'func' ? '函数' : kind === 'para' ? '参数曲线' : this.is2DInequality(entry) ? '不等式' : '方程';
+                        const source = String(entry.expr || '').replace(/\s+/g, ' ');
+                        const expression = source.length > 32 ? source.slice(0, 31) + '…' : source;
+                        const text = type + ' ' + (entry.autoNumber || entry.name || '') + (expression ? '：' + expression : '');
+                        if (node.textContent !== text) node.textContent = text;
+                        const rect = this.canvas.getBoundingClientRect();
+                        const x = rect.left + coords.x, y = rect.top + coords.y;
+                        const width = node.offsetWidth, height = node.offsetHeight;
+                        const left = Math.max(rect.left + 4, Math.min(x + 14, rect.right - width - 4));
+                        const top = y + 20 + height <= rect.bottom - 4 ? y + 20 : y - 14 - height;
+                        node.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+                        node.classList.add('show');
                     }
 
                     handleInteractionEnd(e) {
+
                         if (this.is3DMode) {
                             this.twoFinger3D = null;
                             if (e.type === 'touchend' && e.touches?.length) {
@@ -8464,7 +8643,7 @@ return anstemp;
                             this.selectionState.selectedAnnotations = [];
 
                             this.entries.forEach(entry => {
-                                if (entry.type === 'geometry' && entry.isMeaningful && this.canEditAnnotations()) {
+                                if (entry.type === 'geometry' && entry.isMeaningful && this.canEditGeometry()) {
                                     let isInside = false;
                                     if (['point', 'midpoint', 'intersect', 'rotate', 'reflect', 'translate'].includes(entry.geometryType)) {
                                         if (entry.x_val >= mX1 && entry.x_val <= mX2 && entry.y_val >= mY1 && entry.y_val <= mY2)
@@ -8740,6 +8919,8 @@ return anstemp;
 
                         if (e.cancelable)
                             e.preventDefault();
+                        // From the first move on, the point's label shows its coordinates (see pointLabelText).
+                        this.pointDragMoved = true;
 
                         const coords = this.getEventCoordinates(e);
                         const mouseMathX = (coords.x - this.offset.x) / this.scaleX;
@@ -8806,11 +8987,9 @@ return anstemp;
                                     newParam = Math.max(0, newParam);
                                 }
                             } else if (onObject.geometryType === 'circle') {
-                                const {x_val: cx, y_val: cy} = onObject.center;
-                                let angle = Math.atan2(mouseMathY - cy, mouseMathX - cx);
-                                if (angle < 0)
-                                    angle += 2 * Math.PI;
-                                newParam = angle / (2 * Math.PI);
+                                const [angle,radius]=ArchSpatial.planarCircleParameters(this,onObject,mouseMathX,mouseMathY);
+                                newParam=angle;
+                                entry.initialRadius_expr=radius===undefined?undefined:radius.toPrecision(8);
                             } else if (onObject.geometryType === 'ellipse' || onObject.geometryType === 'ellipse_ab') {
                                 const {center, rotation, a, b} = onObject;
                                 const relX = mouseMathX - center.x;
@@ -8891,7 +9070,7 @@ return anstemp;
 
                             if (this.geometrySnapEnabled) {
                                 this.snapTargetObject = null;
-                                const snapTolerancePixels = 12 * this.geometryHitboxMultiplier;
+                                const snapTolerancePixels = this.getGeometrySnapTolerancePixels();
                                 let bestSnap = {
                                     dist: snapTolerancePixels,
                                     point: null,
@@ -8953,7 +9132,7 @@ return anstemp;
                                 }
                                 );
                                 this.entries.forEach(entry => {
-                                    if (entry.type !== 'point_list' || !entry.visible)
+                                    if (entry.type !== 'point_list' || !entry.visible || entry.listDimension===3&&!this.overlayDrawingEnabled)
                                         return;
 
                                     for (const segment of entry.segments) {
@@ -8962,6 +9141,7 @@ return anstemp;
                                             const idx2 = segment[i + 1];
                                             const p1Cache = entry.pointCache[idx1];
                                             const p2Cache = entry.pointCache[idx2];
+                                            if(entry.listDimension===3&&(!Number.isFinite(p1Cache.valueZ)||!Number.isFinite(p2Cache.valueZ)))continue;
 
                                             if (Number.isFinite(p1Cache.valueX) && Number.isFinite(p1Cache.valueY) && Number.isFinite(p2Cache.valueX) && Number.isFinite(p2Cache.valueY)) {
 
@@ -9428,6 +9608,7 @@ return anstemp;
                     }
 
                     onZoom(e) {
+
                         if (this.currentUIMode === 'annotation')
                             return;
                         e.preventDefault();
@@ -9561,7 +9742,7 @@ return anstemp;
                         let onResizeHandle = false;
 
                         if (this.isPortraitMode) {
-                            onResizeHandle = e.clientY <= rect.top + this.resizeHandleWidth && e.clientY >= rect.top - 3;
+                            onResizeHandle = !!e.target.closest?.('#portrait-resize-handle') || (e.clientY <= rect.top + this.resizeHandleWidth && e.clientY >= rect.top - 3);
                         } else {
                             onResizeHandle = e.clientX >= rect.right - this.resizeHandleWidth && e.clientX <= rect.right + 3;
                         }
@@ -9700,7 +9881,7 @@ return anstemp;
                         let onResizeHandle = false;
 
                         if (this.isPortraitMode) {
-                            onResizeHandle = touchY >= rect.top - this.touchResizePadding && touchY <= rect.top + this.touchResizePadding;
+                            onResizeHandle = !!e.target.closest?.('#portrait-resize-handle') || (touchY >= rect.top - this.touchResizePadding && touchY <= rect.top + this.touchResizePadding);
                         } else {
                             onResizeHandle = touchX >= rect.right - this.touchResizePadding && touchX <= rect.right + this.touchResizePadding;
                         }
@@ -9796,7 +9977,7 @@ return anstemp;
                     getUniqueEntryName(name, ignoreIndex=-1, reserveBuiltins=true) {
                         const used = new Set();
                         this.entries.forEach( (entry, index) => {
-                            if (index !== ignoreIndex && (reserveBuiltins ? entry.type !== 'geometry' : entry.type === 'geometry'))
+                            if (index !== ignoreIndex && (entry.spatial || (reserveBuiltins ? entry.type !== 'geometry' : entry.type === 'geometry')))
                                 [entry.name, entry.key, entry.autoNumber].filter(Boolean).forEach(value => used.add(String(value).toLowerCase()));
                             if (!reserveBuiltins && entry.autoNumber) used.add(entry.autoNumber.toLowerCase());
                         }
@@ -9813,8 +9994,9 @@ return anstemp;
                     }
 
                     renameGeometryReferences(entry, expression, oldName, newName) {
+                        if (entry.spatial) return ArchSpatial.rename(entry,expression,oldName,newName);
                         const rename = name => name.toLowerCase() === oldName ? newName : name;
-                        const coordinates = source => source.replace(/(\[\s*)([^,\]\s]+)(\s*,\s*[xy]\s*\])/gi,
+                        const coordinates = source => source.replace(/(\[\s*)([^,\[\]\s]+)(\s*,\s*[xyz]\s*\])/gi,
                             (_,open,name,close) => open+rename(name)+close);
                         if (entry.type !== 'geometry') return coordinates(expression);
                         const open = expression.indexOf('('), close = expression.lastIndexOf(')');
@@ -9833,7 +10015,7 @@ return anstemp;
                         case 'isconcyclic': slots = args.length === 4 ? [0,1,2,3] : [1,2,3,4]; break;
                         default: slots = [1,2];
                         }
-                        return expression.slice(0,open+1)+args.map((arg,i)=>slots.includes(i) ? rename(arg.trim()) : coordinates(arg)).join(',')+expression.slice(close);
+                        return expression.slice(0,open+1)+args.map((arg,i)=>slots.includes(i) ? coordinates(rename(arg.trim())) : coordinates(arg)).join(',')+expression.slice(close);
                     }
 
                     prepareNewEntryExpression(expression, ignoreIndex=-1) {
@@ -9858,6 +10040,11 @@ return anstemp;
                      * 创建对象并响应卡片点击、编辑、删除、播放、展开和属性修改。
                      */
                     getEntryInputDeclaration(expression) {
+                        const spatial = ArchSpatial.cmd.identify(expression);
+                        if (spatial) {
+                            const name = expression.slice(expression.indexOf('(')+1).split(',')[0].trim();
+                            return {kind:'geometry',name,geometryType:spatial.key+'3d',spatial:true};
+                        }
                         const call = expression.match(/^([a-zA-Z_][\w]*)\((.*)\)$/s);
                         const geometryKeyword = call?.[1].toLowerCase().replace(/^intercept$/,'intersect');
                         if (call && this.geometryKeywords.has(geometryKeyword)) {
@@ -9898,6 +10085,7 @@ return anstemp;
                     }
 
                     initObjectConfirmationPreferences() {
+                        ArchPlotDimension.init(this);
                         for (const [kind, fallback] of [['delete', false], ['overwrite', true]]) {
                             let value = fallback;
                             try {
@@ -10015,11 +10203,14 @@ return anstemp;
                         });
                     }
 
-                    runEntryInputBatch(operations) {
+                    runEntryInputBatch(operations,fromText=null) {
+                        const before=fromText?this.saveSnapshot():null,history=fromText?this.undoStack.slice():null;
+                        let note=fromText;
                         const result = {processed:0,total:operations.length,stopped:false,remaining:0};
                         let colored = false;
                         for (const operation of operations) {
-                            const outcome = this.addEntry(operation.expression,{batch:true,conflictAction:'overwrite'});
+                            const outcome = this.addEntry(operation.expression,{batch:true,conflictAction:'overwrite',fromText:note});
+                            if(outcome?.entries?.length)note=null;
                             result.processed++;
                             if (operation.color) for (const entry of outcome?.entries || []) if (entry.color) {
                                 this.setStyleParameters(entry, operation.color);
@@ -10027,23 +10218,29 @@ return anstemp;
                                 colored = true;
                             }
                             if (outcome?.stopBatch) {
-                                result.stopped = true; result.conflict = outcome.conflict;
+                                result.stopped = true; result.conflict = outcome.conflict;result.error=outcome.error;
                                 result.remaining = operations.length-result.processed;
                                 break;
                             }
                         }
                         if (colored) {this.recalculateAll();this.updateEntryList();this.requestDraw();}
+                        if(fromText && !note) {
+                            this.undoStack=history.concat([before]).slice(-this.maxStackSize);
+                            this.updateHistoryButtons();
+                        }
                         this._lastBatchInputResult = result;
-                        if (result.stopped) this.showTopPrompt(`同名几何对象类型不同，已新建为 ${result.conflict.newName}。批量输入在第 ${result.processed} 项停止，后续 ${result.remaining} 项未创建。`,true,7000);
+                        if (result.stopped) this.showTopPrompt(result.error || '批量输入已停止',true,7000);
                         return result;
                     }
 
                     replaceEntryInput(index, entry) {
                         const previous = this.entries[index];
+                        ArchSpatial.inheritManaged(this,entry,previous);
                         entry.creationOrder = previous.creationOrder;
+                        if (Number.isSafeInteger(previous.sidebarOrder)) entry.sidebarOrder=previous.sidebarOrder;
                         if ('gammaPolygonFill' in previous) entry.gammaPolygonFill = previous.gammaPolygonFill;
                         for (const field of ['color','styleExpressions','thickness','visible','lineDash','labelMode','labelText','displayFrame','expanded',
-                            'showOnPlot','cardX','cardY','cardW','cardH']) if (previous[field] !== undefined) entry[field] = previous[field];
+                            'showOnPlot','cardX','cardY','cardW','cardH','showCoordinates']) if (previous[field] !== undefined) entry[field] = previous[field];
                         if (entry.type === 'variable' && entry.isEditableIndependent && previous.type === 'variable' && previous.isEditableIndependent) {
                             if (Number.isFinite(previous.min) && Number.isFinite(previous.max) && previous.min < previous.max) {
                                 entry.min = Math.min(previous.min,entry.value); entry.max = Math.max(previous.max,entry.value);
@@ -10075,7 +10272,135 @@ return anstemp;
                     }
 
 
+                    setEntryFactorialNotation(entry, notation) {
+                        if (!entry) return entry;
+                        if (Array.isArray(notation) && notation.length &&
+                            (entry.originalExprWithPoints || entry.expr || '').includes('gamma(1+(')) entry.mathFactorials=notation;
+                        else if (entry.mathFactorials) delete entry.mathFactorials;
+                        return entry;
+                    }
+
+                    applyNewPlotTransparency(entry) {
+                        if(this.is3DMode && entry?.color && ['function','geometry','point_list'].includes(entry.type))entry.color.a=50;
+                    }
+
+                    appendParsedInput(rawInputTrimmed, declaration, overwriteIndex, conflictEntry, overwrite, plotHue, mathFactorials=null,plotDimension=null) {
+                        const parse = (lower,source,index=-1) => {
+                            const entry=this.setEntryFactorialNotation(this.parseInputInternal(lower,source,index,undefined,plotHue),mathFactorials);
+                            if(plotDimension)ArchPlotDimension.apply(entry,plotDimension);
+                            if(index<0)this.applyNewPlotTransparency(entry);
+                            return entry;
+                        };
+                        const lowercaseInput = rawInputTrimmed.toLowerCase();
+                        if (overwrite && declaration.kind === 'function') this.unregisterEntryFunction(conflictEntry);
+                        const functionDeclaration = declaration?.kind === 'function';
+                        const funcDefMatch = rawInputTrimmed.match(/^([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*=\s*(.+)$/s);
+                        let handledByParseInternal = false;
+
+                        if (funcDefMatch) {
+                            const funcName = funcDefMatch[1];
+                            const funcNameLower = funcName.toLowerCase();
+                            const isBuiltInMath = ['sum','prod','int','root','diff','diffat'].includes(funcNameLower) || this.calcJSUtils.calc1.includes(funcNameLower);
+                            const isExistingSimpleCustom = this.calcJSUtils.customFunctions.hasOwnProperty(funcNameLower);
+                            const isExistingAdvancedCustom = this.calcJSUtils.advancedCustomFunctions.hasOwnProperty(funcNameLower);
+                            const isExistingConstant = this.calcJSUtils.constants.hasOwnProperty(funcNameLower);
+                            const isPredefined = isBuiltInMath || isExistingSimpleCustom || isExistingAdvancedCustom || isExistingConstant;
+
+                            if (isPredefined && !functionDeclaration && funcNameLower !== 'x' && funcNameLower !== 'y') {
+                                const entryData = parse(lowercaseInput, rawInputTrimmed);
+                                if (entryData) {
+                                    this.entries.push(entryData);
+                                }
+                                handledByParseInternal = true;
+                            } else if (funcNameLower === 'x' || funcNameLower === 'y') {
+                                const entryData = parse(lowercaseInput, rawInputTrimmed);
+                                if (entryData) {
+                                    this.entries.push(entryData);
+                                }
+                                handledByParseInternal = true;
+                            } else {
+                                const definedFuncData = this.defineCalcJSFunction(rawInputTrimmed, false, overwrite ? declaration.name : null);
+                                if (definedFuncData) {
+                                    let definitionEntry;
+                                    if (definedFuncData.type === 'custom_function_definition') {
+                                        definitionEntry = {
+                                            type: 'custom_function_definition',
+                                            name: definedFuncData.name,
+                                            params: definedFuncData.params,
+                                            body: definedFuncData.rawBodyString,
+                                            expr: definedFuncData.originalExpression,
+                                            dependencies: this._extractDependenciesFromTokensWithLargeOps(definedFuncData.bodyTokens, definedFuncData.params, this.calcJSUtils.customFunctions, this.calcJSUtils.calc3, this.calcJSUtils.constants, this.calcJSUtils.calc1, this.allowedVariableKeys, this.calcJSUtils.advancedCustomFunctions, this.calcJSUtils.advancedCustomFunctionNames, new Set([...this.calcJSUtils.calc1, ...this.calcJSUtils.calc3, ...this.calcJSUtils.advancedCustomFunctionNames, ...Object.keys(this.calcJSUtils.constants), ...this.entries.filter(e => e.type !== 'geometry' && e.type !== 'text').map(e => e.name || e.key)].filter(Boolean).map(n => n.toLowerCase()))),
+                                            compilationError: undefined
+                                        };
+                                        if ((!overwrite || !/function_definition$/.test(conflictEntry.type)) && this.is3DMode && definedFuncData.params.length === 2) {
+                                            const p1 = definedFuncData.params[0].toLowerCase();
+                                            const p2 = definedFuncData.params[1].toLowerCase();
+                                            const funcCall = `${definedFuncData.name}(${definedFuncData.params[0]},${definedFuncData.params[1]})`;
+                                            let autoAddedExpr = null;
+                                            if ((p1 === 'x' && p2 === 'y') || (p1 === 'y' && p2 === 'x'))
+                                                autoAddedExpr = `z=${funcCall}`;
+                                            else if ((p1 === 'y' && p2 === 'z') || (p1 === 'z' && p2 === 'y'))
+                                                autoAddedExpr = `x=${funcCall}`;
+                                            else if ((p1 === 'x' && p2 === 'z') || (p1 === 'z' && p2 === 'x'))
+                                                autoAddedExpr = `y=${funcCall}`;
+                                            if (autoAddedExpr) {
+                                                const parsedAutoEntry = parse(autoAddedExpr.toLowerCase(), autoAddedExpr);
+                                                if (parsedAutoEntry && parsedAutoEntry.type === 'function')
+                                                    this.entries.push(Object.assign(parsedAutoEntry,{isAutoCreatedPlot:true}));
+                                            }
+                                        } else if ((!overwrite || !/function_definition$/.test(conflictEntry.type)) && definedFuncData.params.length === 1) {
+                                            const paramNameLower = definedFuncData.params[0].toLowerCase();
+                                            const funcCall = `${definedFuncData.name}(${definedFuncData.params[0]})`;
+                                            let autoAddedExpr = null;
+                                            if (paramNameLower === 'x')
+                                                autoAddedExpr = `y=${funcCall}`;
+                                            else if (paramNameLower === 'y')
+                                                autoAddedExpr = `x=${funcCall}`;
+                                            if (autoAddedExpr) {
+                                                const parsedAutoEntry = parse(autoAddedExpr.toLowerCase(), autoAddedExpr);
+                                                if (parsedAutoEntry && parsedAutoEntry.type === 'function')
+                                                    this.entries.push(Object.assign(parsedAutoEntry,{isAutoCreatedPlot:true}));
+                                            }
+                                        }
+                                    } else if (definedFuncData.type === 'advanced_custom_function_definition') {
+                                        definitionEntry = {
+                                            type: 'advanced_custom_function_definition',
+                                            name: definedFuncData.name,
+                                            params: definedFuncData.params,
+                                            bodyJs: definedFuncData.bodyJs,
+                                            expr: `${definedFuncData.name}(${definedFuncData.params.join(',')}) { /* JS body */ }`,
+                                            dependencies: [],
+                                            compilationError: undefined
+                                        };
+                                    }
+                                    if (definitionEntry) {
+                                        this.setEntryFactorialNotation(definitionEntry,mathFactorials);
+                                        if (definitionEntry.type === 'custom_function_definition') this.ensureMathVariables(definitionEntry.dependencies);
+                                        if (overwriteIndex >= 0) this.replaceEntryInput(overwriteIndex,definitionEntry);
+                                        else this.entries.push(definitionEntry);
+                                    }
+                                }
+                                handledByParseInternal = true;
+                            }
+                        }
+
+                        if (!handledByParseInternal) {
+                            const entryData = parse(lowercaseInput, rawInputTrimmed, overwriteIndex);
+                            if (entryData) {
+                                if (overwriteIndex >= 0) this.replaceEntryInput(overwriteIndex,entryData);
+                                else this.entries.push(entryData);
+                                ArchSpatial.bindFacePlane(this,entryData);
+                                if(overwriteIndex>=0 && entryData.spatial?.op==='parallelplane')ArchSpatial.pruneFacePlanes(this);
+                            }
+                        }
+                    }
+
                     addEntry(rawInputFromUI, options={}) {
+                        const plotDimension=options.plotDimension || (this.is3DMode &&
+                            (!this.convert3DNotificationEnabled || options.batch || options.automaticInput || this.areObjectConfirmationsSuppressed())?'3d':null);
+                        const fromText=options.fromText;
+                        const noteIndex=fromText?this.entries.indexOf(fromText):-1;
+                        if(fromText && (noteIndex<0 || fromText.type!=='text'))return;
                         let rawInputTrimmed = (typeof rawInputFromUI === 'string' && rawInputFromUI.trim() !== '') ? rawInputFromUI.trim() : prompt('请输入表达式 (例: y=x^2, f(x)=x^2, x^2+y^2=4, x=cos(t),y=sin(t), a=2):');
 
                         if (rawInputTrimmed === null || rawInputTrimmed === "")
@@ -10109,13 +10434,13 @@ return anstemp;
                                 this.showTopPrompt('multi2 格式错误：表达式与 (color,saturation,brightness,opacity) 必须成对出现，颜色须为四个数值，超范围整数会自动循环映射', true);
                                 return;
                             }
-                            return this.runEntryInputBatch(operations);
+                            return this.runEntryInputBatch(operations,fromText);
                         }
 
                         if (rawInputTrimmed.startsWith('$multi$')) {
                             const multiContent = rawInputTrimmed.slice(7);
                             const parts = multiContent.split('$').map(s => s.trim()).filter(s => s !== '');
-                            return this.runEntryInputBatch(parts.map(expression=>({expression})));
+                            return this.runEntryInputBatch(parts.map(expression=>({expression})),fromText);
                         }
 
                         const originalInputForText = rawInputTrimmed;
@@ -10124,128 +10449,54 @@ return anstemp;
                         const conflictIndex = this.findEntryInputConflict(declaration);
                         const conflictEntry = conflictIndex >= 0 ? this.entries[conflictIndex] :
                             declaration?.kind === 'function' ? this.getRegisteredInputFunction(declaration.name) : null;
-                        const geometryKind = type => type === 'ellipse_ab' ? 'ellipse' : type;
-                        const differentGeometry = !!(conflictEntry && declaration.kind === 'geometry' &&
-                            geometryKind(conflictEntry.geometryType) !== geometryKind(declaration.geometryType));
+                        if(declaration?.name && (declaration.spatial ? ArchSpatial.reserved(this,declaration.name,conflictIndex) :
+                            declaration.kind!=='geometry' && this.entries.some(e=>e.spatial && e.name.toLowerCase()===declaration.name.toLowerCase()))) {
+                            const error='名称已被使用：'+declaration.name;
+                            this.showTopPrompt(error,true);
+                            return {entries:[],error,stopBatch:true};
+                        }
                         const action = options.batch ? 'overwrite' : options.conflictAction || (!this.shouldConfirmObjectAction('overwrite') ? 'overwrite' : undefined);
-                        if (conflictEntry && !differentGeometry && !action) {
+                        if (conflictEntry && !action) {
                             return this.confirmEntryInputConflict(conflictEntry,normalizedInput).then(choice =>
                                 choice ? this.addEntry(rawInputTrimmed,{...options,conflictAction:choice}) : undefined);
                         }
-                        const overwrite = !!(conflictEntry && !differentGeometry && action === 'overwrite');
+                        const overwrite = !!(conflictEntry && action === 'overwrite');
                         const overwriteIndex = overwrite ? conflictIndex : -1;
                         const autoPlot = this.entries.find(entry => entry.type === 'function' && entry.isAutoCreatedPlot &&
                             this.normalizeMathInput(entry.expr).toLowerCase() === normalizedInput.toLowerCase());
                         if (autoPlot) {
                             this.pushSnapshot();
+                            if(fromText)this.entries.splice(noteIndex,1);
+                            if(options.plotDimension==='xy' && ['x3d','y3d'].includes(autoPlot.plotType))
+                                autoPlot.plotType=autoPlot.plotType[0];
+                            ArchPlotDimension.apply(autoPlot,plotDimension);
                             autoPlot.isAutoCreatedPlot = false;
+                            if(fromText || this.is3DMode)this.recalculateAll();
+                            this.setEntryFactorialNotation(autoPlot,options.mathFactorials);
                             this.updateEntryList(); this.requestDraw();
                             return {entries:[autoPlot]};
                         }
                         rawInputTrimmed = overwrite ? normalizedInput : this.prepareNewEntryExpression(normalizedInput);
+                        if(declaration?.spatial && conflictEntry && action==='rename') {
+                            const args=ArchSpatial.cmd.argumentsOf(rawInputTrimmed);
+                            let suffix=1;
+                            while(ArchSpatial.reserved(this,declaration.name+'_'+suffix))suffix++;
+                            args[0]=declaration.name+'_'+suffix;
+                            rawInputTrimmed=rawInputTrimmed.slice(0,rawInputTrimmed.indexOf('(')+1)+args.join(',')+')';
+                        }
+                        if (declaration?.spatial) {
+                            try { ArchSpatial.parseEntry(this,rawInputTrimmed,overwriteIndex); }
+                            catch (reason) { this.showTopPrompt(reason.message,true); return {entries:[],error:reason.message,stopBatch:true}; }
+                        }
                         const backupBeforeOp = this.saveSnapshot();
                         const previousEntries = [...this.entries];
+                        const pointList=rawInputTrimmed.startsWith('/-/');
+                        let appended=false;
 
-                        const lowercaseInput = rawInputTrimmed.toLowerCase();
                         try {
-                            if (overwrite && declaration.kind === 'function') this.unregisterEntryFunction(conflictEntry);
-                            const functionDeclaration = declaration?.kind === 'function';
-                            const funcDefMatch = rawInputTrimmed.match(/^([a-zA-Z_][\w]*)\s*\(([^)]*)\)\s*=\s*(.+)$/s);
-                            let handledByParseInternal = false;
-
-                            if (funcDefMatch) {
-                                const funcName = funcDefMatch[1];
-                                const funcNameLower = funcName.toLowerCase();
-                                const isBuiltInMath = ['sum','prod','int','root','diff','diffat'].includes(funcNameLower) || this.calcJSUtils.calc1.includes(funcNameLower);
-                                const isExistingSimpleCustom = this.calcJSUtils.customFunctions.hasOwnProperty(funcNameLower);
-                                const isExistingAdvancedCustom = this.calcJSUtils.advancedCustomFunctions.hasOwnProperty(funcNameLower);
-                                const isExistingConstant = this.calcJSUtils.constants.hasOwnProperty(funcNameLower);
-                                const isPredefined = isBuiltInMath || isExistingSimpleCustom || isExistingAdvancedCustom || isExistingConstant;
-
-                                if (isPredefined && !functionDeclaration && funcNameLower !== 'x' && funcNameLower !== 'y') {
-                                    const entryData = this.parseInputInternal(lowercaseInput, rawInputTrimmed);
-                                    if (entryData) {
-                                        this.entries.push(entryData);
-                                    }
-                                    handledByParseInternal = true;
-                                } else if (funcNameLower === 'x' || funcNameLower === 'y') {
-                                    const entryData = this.parseInputInternal(lowercaseInput, rawInputTrimmed);
-                                    if (entryData) {
-                                        this.entries.push(entryData);
-                                    }
-                                    handledByParseInternal = true;
-                                } else {
-                                    const definedFuncData = this.defineCalcJSFunction(rawInputTrimmed, false, overwrite ? declaration.name : null);
-                                    if (definedFuncData) {
-                                        let definitionEntry;
-                                        if (definedFuncData.type === 'custom_function_definition') {
-                                            definitionEntry = {
-                                                type: 'custom_function_definition',
-                                                name: definedFuncData.name,
-                                                params: definedFuncData.params,
-                                                body: definedFuncData.rawBodyString,
-                                                expr: definedFuncData.originalExpression,
-                                                dependencies: this._extractDependenciesFromTokensWithLargeOps(definedFuncData.bodyTokens, definedFuncData.params, this.calcJSUtils.customFunctions, this.calcJSUtils.calc3, this.calcJSUtils.constants, this.calcJSUtils.calc1, this.allowedVariableKeys, this.calcJSUtils.advancedCustomFunctions, this.calcJSUtils.advancedCustomFunctionNames, new Set([...this.calcJSUtils.calc1, ...this.calcJSUtils.calc3, ...this.calcJSUtils.advancedCustomFunctionNames, ...Object.keys(this.calcJSUtils.constants), ...this.entries.filter(e => e.type !== 'geometry' && e.type !== 'text').map(e => e.name || e.key)].filter(Boolean).map(n => n.toLowerCase()))),
-                                                compilationError: undefined
-                                            };
-                                            if ((!overwrite || !/function_definition$/.test(conflictEntry.type)) && this.is3DMode && definedFuncData.params.length === 2) {
-                                                const p1 = definedFuncData.params[0].toLowerCase();
-                                                const p2 = definedFuncData.params[1].toLowerCase();
-                                                const funcCall = `${definedFuncData.name}(${definedFuncData.params[0]},${definedFuncData.params[1]})`;
-                                                let autoAddedExpr = null;
-                                                if ((p1 === 'x' && p2 === 'y') || (p1 === 'y' && p2 === 'x'))
-                                                    autoAddedExpr = `z=${funcCall}`;
-                                                else if ((p1 === 'y' && p2 === 'z') || (p1 === 'z' && p2 === 'y'))
-                                                    autoAddedExpr = `x=${funcCall}`;
-                                                else if ((p1 === 'x' && p2 === 'z') || (p1 === 'z' && p2 === 'x'))
-                                                    autoAddedExpr = `y=${funcCall}`;
-                                                if (autoAddedExpr) {
-                                                    const parsedAutoEntry = this.parseInputInternal(autoAddedExpr.toLowerCase(), autoAddedExpr);
-                                                    if (parsedAutoEntry && parsedAutoEntry.type === 'function')
-                                                        this.entries.push(Object.assign(parsedAutoEntry,{isAutoCreatedPlot:true}));
-                                                }
-                                            } else if ((!overwrite || !/function_definition$/.test(conflictEntry.type)) && definedFuncData.params.length === 1) {
-                                                const paramNameLower = definedFuncData.params[0].toLowerCase();
-                                                const funcCall = `${definedFuncData.name}(${definedFuncData.params[0]})`;
-                                                let autoAddedExpr = null;
-                                                if (paramNameLower === 'x')
-                                                    autoAddedExpr = `y=${funcCall}`;
-                                                else if (paramNameLower === 'y')
-                                                    autoAddedExpr = `x=${funcCall}`;
-                                                if (autoAddedExpr) {
-                                                    const parsedAutoEntry = this.parseInputInternal(autoAddedExpr.toLowerCase(), autoAddedExpr);
-                                                    if (parsedAutoEntry && parsedAutoEntry.type === 'function')
-                                                        this.entries.push(Object.assign(parsedAutoEntry,{isAutoCreatedPlot:true}));
-                                                }
-                                            }
-                                        } else if (definedFuncData.type === 'advanced_custom_function_definition') {
-                                            definitionEntry = {
-                                                type: 'advanced_custom_function_definition',
-                                                name: definedFuncData.name,
-                                                params: definedFuncData.params,
-                                                bodyJs: definedFuncData.bodyJs,
-                                                expr: `${definedFuncData.name}(${definedFuncData.params.join(',')}) { /* JS body */ }`,
-                                                dependencies: [],
-                                                compilationError: undefined
-                                            };
-                                        }
-                                        if (definitionEntry) {
-                                            if (definitionEntry.type === 'custom_function_definition') this.ensureMathVariables(definitionEntry.dependencies);
-                                            if (overwriteIndex >= 0) this.replaceEntryInput(overwriteIndex,definitionEntry);
-                                            else this.entries.push(definitionEntry);
-                                        }
-                                    }
-                                    handledByParseInternal = true;
-                                }
-                            }
-
-                            if (!handledByParseInternal) {
-                                const entryData = this.parseInputInternal(lowercaseInput, rawInputTrimmed, overwriteIndex);
-                                if (entryData) {
-                                    if (overwriteIndex >= 0) this.replaceEntryInput(overwriteIndex,entryData);
-                                    else this.entries.push(entryData);
-                                }
-                            }
+                            this.appendParsedInput(rawInputTrimmed,declaration,overwriteIndex,conflictEntry,overwrite,options.plotHue,options.mathFactorials,plotDimension);
+                            appended=true;
+                            if(fromText)this.entries.splice(noteIndex,1);
                             this.syncEntryAutoNumbers(previousEntries);
                             this.recalculateAll();
                             if (this.syncPolyeqVertexPoints())
@@ -10254,30 +10505,36 @@ return anstemp;
 
                             const newEntries = this.entries.filter(entry => !previousEntries.includes(entry));
                             if (!newEntries.length || newEntries.some(entry => entry.compilationError)) {
+                                const error = newEntries.find(entry=>entry.compilationError)?.compilationError || '空间定义无效';
                                 this.applySnapshot(backupBeforeOp);
-                                return this.addEntry('//' + originalInputForText);
+                                if (declaration?.spatial) {this.showTopPrompt(error,true);return {entries:[],error,stopBatch:true};}
+                                return this.addEntry('//' + originalInputForText,{...options,fromText:fromText?this.entries[noteIndex]:null});
                             } else {
                                 this.undoStack.push(backupBeforeOp);
                                 if (this.undoStack.length > this.maxStackSize)
                                     this.undoStack.shift();
                                 this.redoStack = [];
                                 this.updateHistoryButtons();
-                                const createdGeometry = differentGeometry && newEntries.find(entry=>entry.type==='geometry');
-                                return {entries:newEntries,stopBatch:!!(options.batch && createdGeometry),
-                                    conflict:createdGeometry ? {name:declaration.name,newName:createdGeometry.name,
-                                        previousType:conflictEntry.geometryType,newType:createdGeometry.geometryType} : null};
+                                if (declaration?.spatial && !this.is3DMode) {
+                                    this.applyLoadedViewMode(true);this.request3DViewportUpdate();
+                                }
+                                return {entries:newEntries};
                             }
 
                         } catch (e) {
-                            this.applySnapshot(backupBeforeOp);
+                            // Tuple validation completes before point-list parsing adds any entries.
+                            if(appended || !pointList)this.applySnapshot(backupBeforeOp);
+                            if (declaration?.spatial || pointList) {this.showTopPrompt(e.message,true);return {entries:[],error:e.message,stopBatch:true};}
                             if (!originalInputForText.startsWith('//'))
-                                return this.addEntry('//' + originalInputForText);
+                                return this.addEntry('//' + originalInputForText,{...options,fromText:fromText?this.entries[noteIndex]:null});
                             else
                                 this.showTopPrompt("文本添加失败：" + e.message, true);
                         }
                     }
 
                     async handleEntryListClick(e) {
+                        if(e.target.closest('.circle-fill-control'))return;
+                        if (this.plotSidebar?.sorting) return;
 
                         if (this.selectedAnnotationIndex !== -1) {
                             this.selectedAnnotationIndex = -1;
@@ -10298,9 +10555,9 @@ return anstemp;
                             const entryIdx = parseInt(swatchItem.dataset.entryIdx, 10);
                             const swatchIdx = parseInt(swatchItem.dataset.swatchIdx, 10);
                             if (this.entries[entryIdx]) {
-                                const swatch = PRESET_SWATCHES[swatchIdx];
+                                const swatch = this.paletteSwatches[swatchIdx];
                                 if (this.entries[entryIdx].styleExpressions) this.pushSnapshot();
-                                this.setStyleParameters(this.entries[entryIdx], swatch);
+                                this.setStyleParameters(this.entries[entryIdx], {...swatch,a:50});
                                 this.updateEntryColorDisplay(entryIdx);
                                 this.updateEntryList();
                                 this.requestDraw();
@@ -10447,7 +10704,18 @@ return anstemp;
 
                         const pointLabelTextVal = e.target.closest('.point-label-text-value');
                         if (pointLabelTextVal) {
-                            if (window.globalOpenKeyboardForValue) {
+                            // Label text is free text: edit it in the text dialog, not on the math keyboard.
+                            if (window.ArchTextInput) {
+                                window.ArchTextInput.open({title: '标签内容', value: entry.labelText || '', confirm: '确定', allowEmpty: true,
+                                    singleLine: true, trigger: pointLabelTextVal, onSubmit: value => {
+                                        const text = value.replace(/\s*\n\s*/g, ' ');
+                                        if (text === (entry.labelText || '')) return;
+                                        this.pushSnapshot();
+                                        entry.labelText = text;
+                                        this.updateEntryList();
+                                        this.requestDraw();
+                                    }});
+                            } else if (window.globalOpenKeyboardForValue) {
                                 window.globalOpenKeyboardForValue(entry.labelText || '', (newValStr) => {
                                     entry.labelText = String(newValStr);
                                     this.updateEntryList();
@@ -10603,10 +10871,10 @@ return anstemp;
                                 entry.playState = entry.playState === 1 ? 0 : 1;
 
                                 if (entry.playState === 1) {
-                                    this.recalculateAll();
+                                    this.recalculateAll({updateSidebar:false});
                                 }
                                 this.updateGlobalPlayState();
-                                this.updateEntryList();
+                                this.refreshPlaybackControl(entry);
                             }
                             return;
                         }
@@ -10639,7 +10907,7 @@ return anstemp;
                         if (!entry || entry.type !== 'variable' || !entry.isEditableIndependent)
                             return;
 
-                        const newValueString = prompt(`请输入变量 "${entry.name.toUpperCase()}" 的新值:`, String(entry.value));
+                        const newValueString = prompt(`请输入变量 "${entry.name}" 的新值:`, String(entry.value));
                         if (newValueString === null)
                             return;
 
@@ -10651,7 +10919,7 @@ return anstemp;
 
                         let tempNewValue = parsedValue;
 
-                        const editProps = prompt(`是否更改变量 "${entry.name.toUpperCase()}" 的滑杆参数 (最小值, 最大值, 步长)?\n输入 空/no/不/否/0 跳过, 输入其他继续:`, '');
+                        const editProps = prompt(`是否更改变量 "${entry.name}" 的滑杆参数 (最小值, 最大值, 步长)?\n输入 空/no/不/否/0 跳过, 输入其他继续:`, '');
 
                         if (editProps !== null && editProps.trim().toLowerCase() !== '' && editProps.trim().toLowerCase() !== 'no' && editProps.trim() !== '不' && editProps.trim() !== '否' && editProps.trim() !== '0') {
 
@@ -10743,7 +11011,8 @@ return anstemp;
                     }
 
                     promptEditParametricRange(param) {
-                        const currentValue = param === 'tmin' ? this.tmin : this.tmax;
+                        // Shown with 4 decimals like the label (the default range is ±2π).
+                        const currentValue = Number((param === 'tmin' ? this.tmin : this.tmax).toFixed(4));
 
                         if (window.globalOpenKeyboardForValue) {
                             window.globalOpenKeyboardForValue(currentValue, (newValueString) => {
@@ -10784,16 +11053,18 @@ return anstemp;
                     syncSmartColorInversionControl() {
                         const input = this.smartColorInversionToggle;
                         if (!input) return;
-                        input.disabled = !!this.is3DMode;
-                        input.checked = !this.is3DMode && !!this.smartColorInversionEnabled;
-                        input.setAttribute('aria-disabled', String(!!this.is3DMode));
-                        const row = input.closest('.settings-item-row');
-                        if (row) row.classList.toggle('arch-2d-only-disabled', !!this.is3DMode);
+                        // Smart colour inversion applies to the 2D and the 3D view alike.
+                        input.disabled = false;
+                        input.checked = !!this.smartColorInversionEnabled;
+                        input.removeAttribute('aria-disabled');
+                        input.closest('.settings-item-row')?.classList.remove('arch-2d-only-disabled');
                     }
 
                     get smartColorInversionActive() {
-                        return !this.is3DMode && this.smartColorInversionEnabled;
+                        return !!this.smartColorInversionEnabled;
                     }
+
+                    get paletteSwatches() {return this.isDarkModeActive?DARK_SWATCHES:LIGHT_SWATCHES;}
 
                     smartNeutralLevel(saturation, brightness) {
                         if (this.isDarkModeActive && brightness < 10) return 1;
@@ -10869,7 +11140,7 @@ return anstemp;
                         return `rgba(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)}, ${alpha})`;
                     }
 
-                    hsbToRgbaArray(h_100, s_100, b_100, a_100, ignoreFade=false) {
+                    hsbToRgbaArray(h_100, s_100, b_100, a_100, ignoreFade=false, opacityScale=1) {
                         if (!ignoreFade && this.annotationBgFadeFactor > 0) {
                             s_100 = s_100 * (1 - this.annotationBgFadeFactor);
                             const targetA = Math.max(a_100, 50);
@@ -10879,7 +11150,7 @@ return anstemp;
                                 b_100 = b_100 + (targetB - b_100) * this.annotationBgFadeFactor;
                             }
                         }
-                        const alpha = 1.0 - (a_100 / 100);
+                        const alpha=Math.min(1,(1-a_100/100)*opacityScale);
                         if (this.smartColorInversionActive) {
                             const neutral = this.smartNeutralLevel(s_100,b_100);
                             if (neutral !== null) return [neutral, neutral, neutral, alpha];
@@ -11081,7 +11352,7 @@ return anstemp;
                         }
                     }
 
-                    parseInputInternal(lowercaseInput, originalInput, ignoreIndex=-1, existingUserSymbolNames=new Set()) {
+                    parseInputInternal(lowercaseInput, originalInput, ignoreIndex=-1, existingUserSymbolNames=new Set(), plotHue) {
                         const inputTrimmed = originalInput.trim();
                         const inputLower = inputTrimmed.toLowerCase();
                         if (inputLower.startsWith('data:image') || inputLower.startsWith('//data:image')) {
@@ -11104,7 +11375,9 @@ return anstemp;
                             };
                         }
 
-                        originalInput = this.normalizeMathInput(originalInput).replace(/intercept/gi, 'intersect');
+                        originalInput = this.normalizeMathInput(originalInput);
+                        if (ArchSpatial.cmd.identify(originalInput)) return ArchSpatial.parseEntry(this,originalInput,ignoreIndex);
+                        originalInput = originalInput.replace(/intercept/gi, 'intersect');
                         const hasPointCoords = originalInput.includes('[');
                         if (/\broot\s*\[/i.test(originalInput)) throw new Error('旧 root[] 语法已移除，请使用 root(表达式,变量,初始值)');
 
@@ -11126,7 +11399,7 @@ return anstemp;
                         }
 
                         if (inputToParse.startsWith('/-/'))
-                            return this.parsePointList(originalInput, ignoreIndex);
+                            return this.parsePointList(originalInput, ignoreIndex, plotHue);
 
                         const parametricSpec = this.parseParametricSpec(originalInput);
                         const keywordMatch = inputToParse.match(/^([a-zA-Z_][\w]*)\(/);
@@ -11412,7 +11685,7 @@ return anstemp;
                         const blockingSymbols = new Set([...this.calcJSUtils.calc1, ...this.calcJSUtils.calc3, ...this.calcJSUtils.advancedCustomFunctionNames, ...Object.keys(this.calcJSUtils.constants), ...this.entries.filter( (e, i) => i !== ignoreIndex && e.type !== 'geometry' && e.type !== 'text' && (e.key || e.name)).map(e => e.key || e.name).filter(Boolean).map(k => k.toLowerCase())]);
 
                         scalarDependencies.forEach(depKey => {
-                            if (depKey.length === 1 && this.allowedVariableKeys.has(depKey) && !blockingSymbols.has(depKey)) {
+                            if (depKey.length === 1 && this.allowedVariableKeys.has(depKey) && !blockingSymbols.has(depKey) && !this.entries.some(e=>e.spatial && e.name.toLowerCase()===depKey)) {
                                 const initialValueForNewVar = 1;
                                 this.entries.push({
                                     type: 'variable',
@@ -11442,7 +11715,7 @@ return anstemp;
 
                         if (entryData.type !== 'variable' && entryData.type !== 'text' && entryData.type !== 'point_list') {
                             entryData.color = {
-                                h: Math.floor(Math.random() * 101),
+                                h: plotHue ?? Math.floor(Math.random() * 101),
                                 s: 100,
                                 b: 85,
                                 a: this.is2DInequality(entryData) ? 50 : 0
@@ -11557,6 +11830,7 @@ return anstemp;
                     }
 
                     parseGeometryDefinition(originalInput, ignoreIndex=-1) {
+                        if (ArchSpatial.cmd.identify(originalInput)) return ArchSpatial.parseEntry(this,originalInput,ignoreIndex);
                         const firstParen = originalInput.indexOf('(');
                         const lastParen = originalInput.lastIndexOf(')');
                         if (firstParen === -1 || lastParen === -1 || lastParen < firstParen) {
@@ -11588,6 +11862,13 @@ return anstemp;
 
                         if (params.length === 1 && params[0] === "") {
                             params.length = 0;
+                        }
+
+                        const grouped=ArchSpatial.cmd.tuple(params.at(-1));
+                        if(grouped && (keyword==='point' && params.length===2 ||
+                            ['intersect','tangent'].includes(keyword) && params.length===4 && !ArchSpatial.cmd.coordinateIndex(params[3]) ||
+                            keyword==='translate' && params.length===3 && (ArchSpatial.cmd.tuple(params[1]) || this.isGeometryPointMarker(ArchSpatial.lookupEntry(this,params[1]))))) {
+                            params.splice(-1,1,...grouped.slice(0,2));
                         }
 
                         const requestedName = params.length > 0 ? params[0] : this.autonameText();
@@ -11650,7 +11931,7 @@ return anstemp;
                             try {
                                 // Coordinate indices belong to the geometry namespace;
                                 // every other identifier in a numeric slot is mathematical.
-                                exprStr.replace(/\[\s*([^,\]\s]+)\s*,\s*[xy]\s*\]/gi, (_, name) => allObjDeps.add(name.toLowerCase()));
+                                exprStr.replace(/\[\s*([^,\]\s]+)\s*,\s*[xyz]\s*\]/gi, (_, name) => allObjDeps.add(name.toLowerCase()));
                                 const tokens = this.improvedTokenize(this.resolvePointCoords(exprStr), new Set([
                                     ...existingSymbolNames, ...this.calcJSUtils.calc1, ...this.calcJSUtils.calc3,
                                     ...this.calcJSUtils.advancedCustomFunctionNames, ...Object.keys(this.calcJSUtils.constants)
@@ -11663,7 +11944,9 @@ return anstemp;
 
                         const addObjectNameDep = (nameStr) => {
                             if (nameStr && typeof nameStr === 'string') {
-                                allObjDeps.add(nameStr.toLowerCase());
+                                const xy=ArchSpatial.cmd.tuple(nameStr);
+                                if(xy)xy.slice(0,2).forEach(parseAndAddExpressionDeps);
+                                else allObjDeps.add(nameStr.toLowerCase());
                             }
                         }
                         ;
@@ -11774,7 +12057,7 @@ return anstemp;
                             entry.centerName = params[1];
                             addObjectNameDep(entry.centerName);
                             const radiusOrPoint = params[2];
-                            if (this.isGeometryPointMarker(geometryObjectMapForParsing.get(radiusOrPoint.toLowerCase()))) {
+                            if (ArchSpatial.cmd.tuple(radiusOrPoint) && !ArchSpatial.cmd.coordinateIndex(radiusOrPoint) || this.isGeometryPointMarker(geometryObjectMapForParsing.get(radiusOrPoint.toLowerCase()))) {
                                 entry.pointOnCircleName = radiusOrPoint;
                                 addObjectNameDep(entry.pointOnCircleName);
                             } else {
@@ -12011,7 +12294,7 @@ return anstemp;
                         const blockingSymbols = new Set([...this.calcJSUtils.calc1, ...this.calcJSUtils.calc3, ...this.calcJSUtils.advancedCustomFunctionNames, ...Object.keys(this.calcJSUtils.constants), ...this.entries.filter( (e, i) => i !== ignoreIndex && (e.type === 'variable' || e.type === 'constant' || e.type === 'custom_function_definition' || e.type === 'advanced_custom_function_definition')).map(e => e.key || e.name).filter(Boolean).map(k => k.toLowerCase())]);
 
                         entry.variableDependencies.forEach(depKey => {
-                            if (depKey.length === 1 && this.allowedVariableKeys.has(depKey) && !blockingSymbols.has(depKey)) {
+                            if (depKey.length === 1 && this.allowedVariableKeys.has(depKey) && !blockingSymbols.has(depKey) && !this.entries.some(e=>e.spatial && e.name.toLowerCase()===depKey)) {
                                 const initialValueForNewVar = 1;
                                 const newVarEntry = {
                                     type: 'variable',
@@ -13650,7 +13933,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         } else if (kind === 'plist') {
                             const index = Math.max(1, Math.floor(Math.abs(parameter)));
                             const point = entry.pointCache && entry.pointCache[index - 1];
-                            if (!point)
+                            if (!point || entry.listDimension===3&&!Number.isFinite(point.valueZ))
                                 return null;
                             x = point.valueX;
                             y = point.valueY;
@@ -13809,6 +14092,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         let bestDistance = Infinity;
                         this.entries.forEach(entry => {
                             const kind = this.getEntryAutoNumberKind(entry);
+                            if(entry.type==='point_list' && entry.listDimension===3 && !this.overlayDrawingEnabled)return;
                             if (!kind || entry.visible === false || entry.compilationError)
                                 return;
                             const implicit = entry.plotType === 'implicit';
@@ -13860,6 +14144,20 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         if (!objectMap.has('o'))
                             objectMap.set('o', this.builtinOriginEntry);
 
+                        const geometryOperand=name=>{
+                            const named=objectMap.get(name);
+                            if(named || !(name?.startsWith('(')||name?.startsWith('[')))return named;
+                            const literal=ArchSpatial.cmd.tuple(name);
+                            if(!literal)return undefined;
+                            const [x,y]=literal.slice(0,2).map(value=>this.evaluateExpressionWithCalcJS(this.resolvePointCoords(value),Object.fromEntries(this.variables)));
+                            if(!Number.isFinite(x)||!Number.isFinite(y))return undefined;
+                            return {type:'geometry',geometryType:'point',name,x_val:x,y_val:y,isMeaningful:true};
+                        };
+
+                        const pointOperand=name=>{
+                            const value=geometryOperand(name);
+                            return Number.isFinite(value?.x_val) && Number.isFinite(value?.y_val)?value:undefined;
+                        };
                         const maxIterations = selectedEntries ? 1 : 20;
                         let iteration = 0;
                         let changedInIteration = true;
@@ -13869,6 +14167,8 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                             iteration++;
 
                             for (const entry of geometryEntries) {
+                                if (entry.spatial) {ArchSpatial.evaluate(this,entry);continue;}
+                                ArchSpatial.invalidate2D(entry);
                                 const oldMeaningful = entry.isMeaningful;
                                 const oldValues = {
                                     x: entry.x_val,
@@ -13926,7 +14226,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                                     }
                                                     break;
                                                 }
-                                                const onObject = objectMap.get(entry.onObjectName.toLowerCase());
+                                                const onObject = geometryOperand(entry.onObjectName.toLowerCase());
                                                 if (!onObject || !onObject.isMeaningful) {
                                                     newMeaningful = false;
                                                     break;
@@ -13973,9 +14273,13 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                                     }
 
                                                 } else if (onObject.geometryType === 'circle') {
-                                                    const angle = param * 2 * Math.PI;
-                                                    entry.x_val = onObject.center.x_val + onObject.radius * Math.cos(angle);
-                                                    entry.y_val = onObject.center.y_val + onObject.radius * Math.sin(angle);
+                                                    const angle=param*2*Math.PI;
+                                                    const fraction=ArchSpatial.circleFilled(onObject) && entry.initialRadius_expr
+                                                        ?this.evaluateExpressionWithCalcJS(entry.initialRadius_expr,Object.fromEntries(this.variables)):1;
+                                                    if(!Number.isFinite(fraction)||fraction<0||fraction>1){newMeaningful=false;break;}
+                                                    const r=onObject.radius*fraction;
+                                                    entry.x_val=onObject.center.x_val+r*Math.cos(angle);
+                                                    entry.y_val=onObject.center.y_val+r*Math.sin(angle);
 
                                                 } else if (onObject.geometryType === 'ellipse' || onObject.geometryType === 'ellipse_ab') {
                                                     if (!onObject.center || onObject.rotation === undefined) {
@@ -14058,8 +14362,8 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                         }
                                     case 'midpoint':
                                         {
-                                            const p1 = objectMap.get(entry.p1Name.toLowerCase());
-                                            const p2 = objectMap.get(entry.p2Name.toLowerCase());
+                                            const p1 = pointOperand(entry.p1Name.toLowerCase());
+                                            const p2 = pointOperand(entry.p2Name.toLowerCase());
                                             if (!p1 || !p2) {
                                                 newMeaningful = false;
                                                 break;
@@ -14073,8 +14377,8 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                         }
                                     case 'rotate':
                                         {
-                                            const center = objectMap.get(entry.centerName.toLowerCase());
-                                            const p = objectMap.get(entry.rotatedPointName.toLowerCase());
+                                            const center = pointOperand(entry.centerName.toLowerCase());
+                                            const p = pointOperand(entry.rotatedPointName.toLowerCase());
                                             if (!center || !p) {
                                                 newMeaningful = false;
                                                 break;
@@ -14098,8 +14402,8 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                         }
                                     case 'reflect':
                                         {
-                                            const axis = objectMap.get(entry.axisName.toLowerCase());
-                                            const p = objectMap.get(entry.reflectedPointName.toLowerCase());
+                                            const axis = geometryOperand(entry.axisName.toLowerCase());
+                                            const p = pointOperand(entry.reflectedPointName.toLowerCase());
                                             if (!axis || !p) {
                                                 newMeaningful = false;
                                                 break;
@@ -14133,7 +14437,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                         }
                                     case 'translate':
                                         {
-                                            const p = objectMap.get(entry.translatedPointName.toLowerCase());
+                                            const p = pointOperand(entry.translatedPointName.toLowerCase());
                                             if (!p) {
                                                 newMeaningful = false;
                                                 break;
@@ -14141,7 +14445,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                             let dx = 0
                                               , dy = 0;
                                             if (entry.vectorName) {
-                                                const v = objectMap.get(entry.vectorName.toLowerCase());
+                                                const v = geometryOperand(entry.vectorName.toLowerCase());
                                                 if (!v || !v.p1 || !v.p2) {
                                                     newMeaningful = false;
                                                     break;
@@ -14165,8 +14469,8 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                         }
                                     case 'intersect':
                                         {
-                                            const obj1 = objectMap.get(entry.obj1Name.toLowerCase()) || this.findPlotObjectByReference(entry.obj1Name);
-                                            const obj2 = objectMap.get(entry.obj2Name.toLowerCase()) || this.findPlotObjectByReference(entry.obj2Name);
+                                            const obj1 = geometryOperand(entry.obj1Name.toLowerCase()) || this.findPlotObjectByReference(entry.obj1Name);
+                                            const obj2 = geometryOperand(entry.obj2Name.toLowerCase()) || this.findPlotObjectByReference(entry.obj2Name);
                                             const obj1Valid = obj1 && (['function', 'point_list'].includes(obj1.type) ? !obj1.compilationError : obj1.isMeaningful);
                                             const obj2Valid = obj2 && (['function', 'point_list'].includes(obj2.type) ? !obj2.compilationError : obj2.isMeaningful);
                                             if (!obj1Valid || !obj2Valid) {
@@ -14364,8 +14668,8 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                             let isPointToPointLine = false;
 
                                             if (['segment', 'ray', 'line', 'vector'].includes(entry.geometryType)) {
-                                                p1 = objectMap.get(entry.p1Name.toLowerCase());
-                                                p2 = objectMap.get(entry.p2Name.toLowerCase());
+                                                p1 = pointOperand(entry.p1Name.toLowerCase());
+                                                p2 = pointOperand(entry.p2Name.toLowerCase());
                                                 if (!p1 || !p2) {
                                                     newMeaningful = false;
                                                     break;
@@ -14376,8 +14680,8 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                                 };
                                                 isPointToPointLine = true;
                                             } else if (entry.geometryType === 'perpendicularline') {
-                                                const line = objectMap.get(entry.lineName.toLowerCase());
-                                                p1 = objectMap.get(entry.pointName.toLowerCase());
+                                                const line = geometryOperand(entry.lineName.toLowerCase());
+                                                p1 = pointOperand(entry.pointName.toLowerCase());
                                                 if (!line || !p1 || !line.dir) {
                                                     newMeaningful = false;
                                                     break;
@@ -14391,8 +14695,8 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                                     y_val: p1.y_val + dir.y
                                                 };
                                             } else if (entry.geometryType === 'parallelline') {
-                                                const line = objectMap.get(entry.lineName.toLowerCase());
-                                                p1 = objectMap.get(entry.pointName.toLowerCase());
+                                                const line = geometryOperand(entry.lineName.toLowerCase());
+                                                p1 = pointOperand(entry.pointName.toLowerCase());
                                                 if (!line || !p1 || !line.dir) {
                                                     newMeaningful = false;
                                                     break;
@@ -14405,9 +14709,9 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                                     y_val: p1.y_val + dir.y
                                                 };
                                             } else if (entry.geometryType === 'anglebisector') {
-                                                const pa = objectMap.get(entry.p1Name.toLowerCase());
-                                                p1 = objectMap.get(entry.vertexName.toLowerCase());
-                                                const pc = objectMap.get(entry.p3Name.toLowerCase());
+                                                const pa = pointOperand(entry.p1Name.toLowerCase());
+                                                p1 = pointOperand(entry.vertexName.toLowerCase());
+                                                const pc = pointOperand(entry.p3Name.toLowerCase());
                                                 if (!pa || !p1 || !pc) {
                                                     newMeaningful = false;
                                                     break;
@@ -14467,13 +14771,13 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                         }
                                     case 'circle':
                                         {
-                                            entry.center = objectMap.get(entry.centerName.toLowerCase());
+                                            entry.center = pointOperand(entry.centerName.toLowerCase());
                                             if (!entry.center) {
                                                 newMeaningful = false;
                                                 break;
                                             }
                                             if (entry.pointOnCircleName) {
-                                                const pOn = objectMap.get(entry.pointOnCircleName.toLowerCase());
+                                                const pOn = pointOperand(entry.pointOnCircleName.toLowerCase());
                                                 if (!pOn) {
                                                     newMeaningful = false;
                                                     break;
@@ -14542,9 +14846,9 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                         }
                                     case 'ellipse':
                                         {
-                                            entry.f1 = objectMap.get(entry.f1Name.toLowerCase());
-                                            entry.f2 = objectMap.get(entry.f2Name.toLowerCase());
-                                            entry.p = objectMap.get(entry.pName.toLowerCase());
+                                            entry.f1 = pointOperand(entry.f1Name.toLowerCase());
+                                            entry.f2 = pointOperand(entry.f2Name.toLowerCase());
+                                            entry.p = pointOperand(entry.pName.toLowerCase());
                                             if (!entry.f1 || !entry.f2 || !entry.p) {
                                                 newMeaningful = false;
                                                 break;
@@ -14588,9 +14892,9 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                         }
                                     case 'hyperbola':
                                         {
-                                            entry.f1 = objectMap.get(entry.f1Name.toLowerCase());
-                                            entry.f2 = objectMap.get(entry.f2Name.toLowerCase());
-                                            entry.p = objectMap.get(entry.pName.toLowerCase());
+                                            entry.f1 = pointOperand(entry.f1Name.toLowerCase());
+                                            entry.f2 = pointOperand(entry.f2Name.toLowerCase());
+                                            entry.p = pointOperand(entry.pName.toLowerCase());
                                             if (!entry.f1 || !entry.f2 || !entry.p) {
                                                 newMeaningful = false;
                                                 break;
@@ -14634,8 +14938,8 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                         }
                                     case 'parabola':
                                         {
-                                            entry.focus = objectMap.get(entry.focusName.toLowerCase());
-                                            entry.directrix = objectMap.get(entry.directrixName.toLowerCase());
+                                            entry.focus = pointOperand(entry.focusName.toLowerCase());
+                                            entry.directrix = geometryOperand(entry.directrixName.toLowerCase());
                                             if (!entry.focus || !entry.directrix || !entry.directrix.dir) {
                                                 newMeaningful = false;
                                                 break;
@@ -14671,8 +14975,8 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                         }
                                     case 'polyeq':
                                         {
-                                            const p1 = objectMap.get(entry.p1Name.toLowerCase());
-                                            const p2 = objectMap.get(entry.p2Name.toLowerCase());
+                                            const p1 = pointOperand(entry.p1Name.toLowerCase());
+                                            const p2 = pointOperand(entry.p2Name.toLowerCase());
                                             if (!p1 || !p2 || !Number.isFinite(p1.x_val) || !Number.isFinite(p1.y_val) || !Number.isFinite(p2.x_val) || !Number.isFinite(p2.y_val)) {
                                                 newMeaningful = false;
                                                 break;
@@ -14733,7 +15037,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                         }
                                     case 'polygon':
                                         {
-                                            entry.points = entry.pointNames.map(name => objectMap.get(name.toLowerCase()));
+                                            entry.points = entry.pointNames.map(name => pointOperand(name.toLowerCase()));
                                             if (entry.points.some(p => !p))
                                                 newMeaningful = false;
                                             entry.detailsString = "";
@@ -14741,8 +15045,8 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                         }
                                     case 'length':
                                         {
-                                            const p1 = objectMap.get(entry.p1Name.toLowerCase());
-                                            const p2 = objectMap.get(entry.p2Name.toLowerCase());
+                                            const p1 = pointOperand(entry.p1Name.toLowerCase());
+                                            const p2 = pointOperand(entry.p2Name.toLowerCase());
                                             if (!p1 || !p2) {
                                                 newMeaningful = false;
                                                 break;
@@ -14753,9 +15057,9 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                         }
                                     case 'angle':
                                         {
-                                            const p1 = objectMap.get(entry.p1Name.toLowerCase());
-                                            const vertex = objectMap.get(entry.vertexName.toLowerCase());
-                                            const p3 = objectMap.get(entry.p3Name.toLowerCase());
+                                            const p1 = pointOperand(entry.p1Name.toLowerCase());
+                                            const vertex = pointOperand(entry.vertexName.toLowerCase());
+                                            const p3 = pointOperand(entry.p3Name.toLowerCase());
                                             if (!p1 || !vertex || !p3) {
                                                 newMeaningful = false;
                                                 break;
@@ -14785,7 +15089,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                         }
                                     case 'area':
                                         {
-                                            entry.points = entry.pointNames.map(name => objectMap.get(name.toLowerCase()));
+                                            entry.points = entry.pointNames.map(name => pointOperand(name.toLowerCase()));
                                             if (entry.points.some(p => !p)) {
                                                 newMeaningful = false;
                                                 break;
@@ -14803,8 +15107,8 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                         }
                                     case 'isparallel':
                                         {
-                                            const l1 = objectMap.get(entry.l1Name.toLowerCase());
-                                            const l2 = objectMap.get(entry.l2Name.toLowerCase());
+                                            const l1 = geometryOperand(entry.l1Name.toLowerCase());
+                                            const l2 = geometryOperand(entry.l2Name.toLowerCase());
                                             if (!l1 || !l2 || !l1.dir || !l2.dir) {
                                                 newMeaningful = false;
                                                 break;
@@ -14816,8 +15120,8 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                         }
                                     case 'isperpendicular':
                                         {
-                                            const l1 = objectMap.get(entry.l1Name.toLowerCase());
-                                            const l2 = objectMap.get(entry.l2Name.toLowerCase());
+                                            const l1 = geometryOperand(entry.l1Name.toLowerCase());
+                                            const l2 = geometryOperand(entry.l2Name.toLowerCase());
                                             if (!l1 || !l2 || !l1.dir || !l2.dir) {
                                                 newMeaningful = false;
                                                 break;
@@ -14829,10 +15133,10 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                         }
                                     case 'isconcyclic':
                                         {
-                                            const p1 = objectMap.get(entry.p1Name.toLowerCase());
-                                            const p2 = objectMap.get(entry.p2Name.toLowerCase());
-                                            const p3 = objectMap.get(entry.p3Name.toLowerCase());
-                                            const p4 = objectMap.get(entry.p4Name.toLowerCase());
+                                            const p1 = pointOperand(entry.p1Name.toLowerCase());
+                                            const p2 = pointOperand(entry.p2Name.toLowerCase());
+                                            const p3 = pointOperand(entry.p3Name.toLowerCase());
+                                            const p4 = pointOperand(entry.p4Name.toLowerCase());
                                             if (!p1 || !p2 || !p3 || !p4) {
                                                 newMeaningful = false;
                                                 break;
@@ -14880,7 +15184,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                         }
                                     case 'fitline':
                                         {
-                                            entry.points = entry.pointNames.map(name => objectMap.get(name.toLowerCase()));
+                                            entry.points = entry.pointNames.map(name => pointOperand(name.toLowerCase()));
                                             if (entry.points.some(p => !p)) {
                                                 newMeaningful = false;
                                                 break;
@@ -14949,9 +15253,9 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                                 newMeaningful = false;
                                                 break;
                                             }
-                                            const center = objectMap.get(entry.centerName.toLowerCase());
-                                            const startPoint = objectMap.get(entry.startPointName.toLowerCase());
-                                            const endPoint = objectMap.get(entry.endPointName.toLowerCase());
+                                            const center = pointOperand(entry.centerName.toLowerCase());
+                                            const startPoint = pointOperand(entry.startPointName.toLowerCase());
+                                            const endPoint = pointOperand(entry.endPointName.toLowerCase());
                                             if (!center || !startPoint || !endPoint) {
                                                 newMeaningful = false;
                                                 break;
@@ -14986,8 +15290,8 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                                 newMeaningful = false;
                                                 break;
                                             }
-                                            const conic = objectMap.get(entry.conicName.toLowerCase()) || this.findPlotObjectByReference(entry.conicName);
-                                            const point = objectMap.get(entry.pointName.toLowerCase());
+                                            const conic = geometryOperand(entry.conicName.toLowerCase()) || this.findPlotObjectByReference(entry.conicName);
+                                            const point = pointOperand(entry.pointName.toLowerCase());
                                             if (!conic || !point || !point.isMeaningful || (conic.type === 'function' ? !!conic.compilationError : !conic.isMeaningful)) {
                                                 newMeaningful = false;
                                                 break;
@@ -15485,6 +15789,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                     resolvePointCoords(expression) {
                         if (typeof expression !== 'string' || !expression.includes('['))
                             return expression;
+                        expression = ArchSpatial.coordinates(this,expression);
                         return expression.replace(/\[\s*([^,\]\s]+)\s*,\s*(x|y)\s*\]/gi, (match, pointName, coord) => {
                             const point = this._evaluationObjectMap?.get(pointName.trim().toLowerCase()) || this.entries.find(e => e.type === 'geometry' && ['point', 'midpoint', 'intersect', 'rotate', 'reflect', 'translate'].includes(e.geometryType) && e.name && String(e.name).trim().toLowerCase() === pointName.trim().toLowerCase());
                             if (point) {
@@ -15507,7 +15812,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
 
                                     const resolvedExpr = this.resolvePointCoords(entry.originalExprWithPoints);
                                     const newData = this.parsePointList(resolvedExpr, idx);
-                                    const fieldsToMerge = ['pointCache', 'segments', 'dependencies', 'hasLargeOps'];
+                                    const fieldsToMerge = ['pointCache', 'segments', 'listDimension', 'dependencies', 'hasLargeOps'];
                                     fieldsToMerge.forEach(field => {
                                         if (newData[field] !== undefined)
                                             entry[field] = newData[field];
@@ -15583,7 +15888,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                             if (swatch && this.statisticsSubpage === 'style') {
                                 const column = this.statistics.columns.find(item => item.id === this.statisticsSelectedColumn);
                                 const color = this.getStatisticsColumnColorDetail(column);
-                                Object.assign(color, PRESET_SWATCHES[Number(swatch.dataset.statisticsSwatchIdx)]);
+                                Object.assign(color, this.paletteSwatches[Number(swatch.dataset.statisticsSwatchIdx)]);
                                 this.updateStatisticsColumnColor(column.id);
                                 this.renderStatisticsDetails();
                                 return;
@@ -15652,6 +15957,59 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         if (backdrop)
                             backdrop.remove();
                         this.statisticsMenuColumn = null;
+                    }
+
+                    // A menu of actions built and animated like the statistics column menu, used for the cloud
+                    // archives in the file panel. Each item is {label, icon, danger, run}; the icon is drawn in the text
+                    // colour (black or white with the theme, red for a dangerous action).
+                    openActionMenu(trigger, items) {
+                        this.closeStatisticsColumnMenu();
+                        const backdrop = document.createElement('div');
+                        backdrop.className = 'statistics-menu-backdrop';
+                        const menu = document.createElement('div');
+                        menu.className = 'statistics-column-menu arch-action-menu';
+                        menu.setAttribute('role', 'menu');
+                        const indicator = document.createElement('div');
+                        indicator.className = 'statistics-menu-indicator';
+                        menu.appendChild(indicator);
+                        items.forEach((item, index) => {
+                            const button = document.createElement('button');
+                            button.type = 'button';
+                            button.dataset.menuAction = String(index);
+                            button.setAttribute('role', 'menuitem');
+                            button.classList.toggle('arch-action-danger', !!item.danger);
+                            const icon = document.createElement('span');
+                            icon.className = 'arch-action-icon';
+                            icon.setAttribute('aria-hidden', 'true');
+                            if (item.icon)
+                                icon.style.setProperty('--action-icon', `url("${item.icon}")`);
+                            button.append(icon, item.label);
+                            button.addEventListener('click', () => {
+                                this.closeStatisticsColumnMenu();
+                                item.run();
+                            });
+                            menu.appendChild(button);
+                        });
+                        backdrop.appendChild(menu);
+                        document.body.appendChild(backdrop);
+                        const rect = trigger.getBoundingClientRect();
+                        const menuWidth = 196;
+                        const left = Math.max(8, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8));
+                        const top = Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - menu.offsetHeight - 8));
+                        menu.style.left = `${left}px`;
+                        menu.style.top = `${top}px`;
+                        this.animateStatisticsMenu(menu, rect, left, top);
+                        backdrop.addEventListener('click', event => {
+                            if (event.target === backdrop)
+                                this.closeStatisticsColumnMenu();
+                        });
+                        backdrop.addEventListener('keydown', event => {
+                            if (event.key === 'Escape') {
+                                this.closeStatisticsColumnMenu();
+                                trigger.focus?.({preventScroll: true});
+                            }
+                        });
+                        menu.querySelector('button')?.focus({preventScroll: true});
                     }
 
                     openStatisticsColumnMenu(columnId, trigger) {
@@ -15897,6 +16255,8 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         const visiblePage = this.currentUIMode === 'statistics' ? this.statisticsSubpage : null;
                         this.statisticsWorkspace.style.display = visiblePage ? 'none' : 'flex';
                         this.statisticsSubpageElement.classList.toggle('active', !!visiblePage);
+                        // A sub-page's back button takes the corner of the undo and redo buttons (plot-sidebar.css).
+                        document.body.classList.toggle('statistics-subpage-open', !!visiblePage);
                         const column = this.statistics.columns.find(item => item.id === this.statisticsSelectedColumn);
                         this.statisticsSubpageTitle.textContent = visiblePage === 'summary' ? `${column?.label || ''} 列统计` : (visiblePage === 'regression' ? '回归分析' : (visiblePage === 'style' ? '调色盘' : ''));
                         if (!visiblePage) {
@@ -16154,6 +16514,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                     }
 
                     updateStatisticsValues() {
+                        if(this.deferCanvasSidebar('statistics'))return;
                         if (!this.statisticsTable)
                             return;
                         const pending=this._statisticsRuntimeDataKey!==this.getStatisticsDataKey();
@@ -16189,7 +16550,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                             <div class="statistics-style-controls function-controls">
                                 ${Object.entries(labels).map( ([prop,label]) => `<div class="slider-group"><label>${label}</label><div id="statistics-color-slider-${prop}" class="custom-slider-container"></div></div>`).join('')}
                                 <h4>预制颜色</h4>
-                                <div class="swatches-grid">${PRESET_SWATCHES.map( (swatch, index) => {
+                                <div class="swatches-grid">${this.paletteSwatches.map( (swatch, index) => {
                             const active = color.h === swatch.h && color.s === swatch.s && color.b === swatch.b && color.a === swatch.a;
                             return `<div class="swatch-item ${active ? 'active' : ''}" style="background-color: ${this.hsbToHex(swatch.h, swatch.s, swatch.b, false)}" data-statistics-swatch-idx="${index}"></div>`;
                         }
@@ -16198,7 +16559,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         const sliders = {};
                         const updateSwatches = () => {
                             this.statisticsDetails.querySelectorAll('[data-statistics-swatch-idx]').forEach(item => {
-                                const swatch = PRESET_SWATCHES[Number(item.dataset.statisticsSwatchIdx)];
+                                const swatch = this.paletteSwatches[Number(item.dataset.statisticsSwatchIdx)];
                                 item.classList.toggle('active', color.h === swatch.h && color.s === swatch.s && color.b === swatch.b && color.a === swatch.a);
                             }
                             );
@@ -16578,6 +16939,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
 
                     dependencySourceKey(entry) {
                         const source = [entry.type, entry.name, entry.key, entry.autoNumber, entry.expr, entry.originalExprWithPoints, entry.body, entry.bodyJs, entry.plotType, entry.isEditableIndependent ? entry.value : null, entry.sliceAxis, entry.sliceVal, entry.extendTo3D, entry.statisticsRegressionId ? entry.processedExpr : null, entry.parametricParameters];
+                        if(ArchSpatial.canFillInterior(entry))source.push(ArchSpatial.interiorFilled(entry));
                         for (const key of Object.keys(entry)) {
                             if (key.endsWith('_expr'))
                                 source.push(key, entry[key]);
@@ -16620,7 +16982,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                     const token = tokens[i]
                                       , lower = token.toLowerCase();
 
-                                    if (token === '[' && identifier.test(tokens[i + 1] || '') && tokens[i + 2] === ',' && /^(x|y)$/i.test(tokens[i + 3] || '') && tokens[i + 4] === ']') {
+                                    if (token === '[' && identifier.test(tokens[i + 1] || '') && tokens[i + 2] === ',' && /^(x|y|z)$/i.test(tokens[i + 3] || '') && tokens[i + 4] === ']') {
                                         objectNames.add(tokens[i + 1].toLowerCase());
                                         i += 4;
                                         continue;
@@ -16687,7 +17049,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                     shadows.add(n);
                             const objectNames = new Set((entry.objectDependencies || []).map(n => String(n).toLowerCase()));
                             const sourceText = entry.originalExprWithPoints || entry.expr || '';
-                            for (const match of sourceText.matchAll(/\[\s*([^,\]\s]+)\s*,\s*[xy]\s*\]/gi)) objectNames.add(match[1].toLowerCase());
+                            if(entry.type!=='geometry')for (const match of sourceText.matchAll(/\[\s*([^,\]\s]+)\s*,\s*[xyz]\s*\]/gi)) objectNames.add(match[1].toLowerCase());
                             const names = new Set(entry.type === 'geometry' ? entry.variableDependencies || [] :
                                 (entry.dependencies || []).map(n => String(n).toLowerCase()).filter(n => !shadows.has(n) && !objectNames.has(n)));
                             // Parametric dependency extraction already replaced local parameters with
@@ -16700,10 +17062,15 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                 // Parsed fields encode each argument's role, including
                                 // legacy archives that have no typed dependency lists.
                                 const numeric = [];
+                                const addOperand=value=>{
+                                    const xy=ArchSpatial.cmd.tuple(value);
+                                    if(xy)numeric.push(...xy.slice(0,2));
+                                    else objectNames.add(String(value).toLowerCase());
+                                };
                                 for (const [field,value] of Object.entries(entry)) {
                                     if (field.endsWith('_expr') && typeof value === 'string') numeric.push(value);
-                                    else if (field.endsWith('Name') && typeof value === 'string') objectNames.add(value.toLowerCase());
-                                    else if (field.endsWith('Names') && Array.isArray(value)) value.forEach(name => objectNames.add(String(name).toLowerCase()));
+                                    else if (field.endsWith('Name') && typeof value === 'string') addOperand(value);
+                                    else if (field.endsWith('Names') && Array.isArray(value)) value.forEach(addOperand);
                                 }
                                 source = numeric.join(' ');
                             } else if (/function_definition$/.test(entry.type)) {
@@ -16852,7 +17219,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                             const parsed = this.parseInputInternal(raw.toLowerCase(), raw, graph.positions.get(entry));
                             if (!parsed)
                                 return;
-                            for (const field of ['processedExpr', 'processedExprX', 'processedExprY', 'processedExprZ', 'largeOpTokens', 'largeOpTokensX', 'largeOpTokensY', 'largeOpTokensZ', 'dependencies', 'hasLargeOps', 'pointCache', 'segments', 'parametricParameters', 'parametricParameterAliases', 'parametricBoundTokens']) {
+                            for (const field of ['processedExpr', 'processedExprX', 'processedExprY', 'processedExprZ', 'largeOpTokens', 'largeOpTokensX', 'largeOpTokensY', 'largeOpTokensZ', 'dependencies', 'hasLargeOps', 'pointCache', 'segments', 'listDimension', 'parametricParameters', 'parametricParameterAliases', 'parametricBoundTokens']) {
                                 if (parsed[field] !== undefined)
                                     entry[field] = parsed[field];
                             }
@@ -17271,6 +17638,8 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         this._dependencyRelations = new Map([...this._dependencySources].map( ([entry,source]) => [entry, this.dependencyRelationKey(source)]));
                         this._dependencyPrecisionKey = precisionKey;
                         this._lastRecalculatedEntries = affected;
+                        if(this===globalThis.archInstance && ArchSpatial.syncVertices(this,affected))
+                            return ArchEngine.prototype.recalculateAll.call(this,options);
                         if (options.updateSidebar !== false)
                             this.updateEntryList({
                                 structural: structureChanged,
@@ -17305,7 +17674,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         for (const entry of this._lastRecalculatedEntries)
                             this._animationAffected.add(entry);
                         if (updateSidebar)
-                            this.updateEntryVariableValuesDisplay();
+                            this.refreshPlaybackSidebar();
                         if (this.frameExpr && !this._entryVirtual?.scrolling && !this._entryVirtual?.resizing) {
                             const label = document.querySelector('.frame-current-value');
                             if (label)
@@ -17324,12 +17693,11 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                     initializeZViewControls() {
                         const pill = document.getElementById('status-pill');
                         if (!pill || this.zHeightSlider) return;
-                        this.zViewIconSrc = document.querySelector('#settings-nav-control [data-value="coords"] img')?.src;
                         const panel = document.createElement('section');
                         panel.id = 'axis-settings-panel';
                         panel.className = 'axis-settings-panel';
                         panel.setAttribute('aria-label', '坐标系设置');
-                        panel.innerHTML = `<div class="axis-settings-heading"><strong><img class="axis-settings-icon" src="data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHdpZHRoPSIxOS43NjI3MyIgaGVpZ2h0PSIxOS43NjI3MyIgdmlld0JveD0iMCwwLDE5Ljc2MjczLDE5Ljc2MjczIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMjMwLjExODY2LC0xNzAuMTE4NjYpIj48ZyBzdHJva2UtbWl0ZXJsaW1pdD0iMTAiPjxwYXRoIGQ9Ik0yMzAuMTE4NjcsMTg5Ljg4MTR2LTE5Ljc2MjczaDE5Ljc2MjczdjE5Ljc2MjczeiIgZmlsbC1vcGFjaXR5PSIwLjAwNzg0IiBmaWxsPSIjYzJmZmZmIiBzdHJva2U9Im5vbmUiIHN0cm9rZS13aWR0aD0iMCIgc3Ryb2tlLWxpbmVjYXA9ImJ1dHQiLz48ZyBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCI+PHBhdGggZD0iTTIzNC4zMzcyOSwxODguNTc0MjdsMC4xNzg2MywtMTYuNjEyNjUiIHN0cm9rZS13aWR0aD0iMiIvPjxwYXRoIGQ9Ik0yNDguMDg0MzQsMTg1LjU5Njk5bC0xNi42MTM1NSwwLjA0MzgxIiBzdHJva2Utd2lkdGg9IjIiLz48ZyBzdHJva2Utd2lkdGg9IjIiPjxwYXRoIGQ9Ik0yMzQuMzM3MjksMTcxLjQyNTczbC0xLjk2NDk0LDIuODU4MDkiLz48cGF0aCBkPSJNMjM2LjY1OTQ5LDE3NC40NjI0NWwtMi4xNDM1NywtMy4wMzY3MiIvPjwvZz48ZyBzdHJva2Utd2lkdGg9IjIiPjxwYXRoIGQ9Ik0yNDUuNTg2MTksMTgzLjM1MzA1bDIuOTM1NzUsMS44NDY5Ii8+PHBhdGggZD0iTTI0NS41ODIzMiwxODcuNjQzOTFsMi45NDY4OSwtMi4yNjU0NyIvPjwvZz48cGF0aCBkPSJNMjQ1Ljg0NTkyLDE3NC45MjIzOGMtMS4xNTMyMyw1LjkzMzg4IC0zLjIxMTc3LDEyLjcyODk3IC01Ljg0NDQ2LDUuNTAyMTZjLTIuNDYzODYsLTYuODU2NjkgLTQuMDE5OTksLTMuMDk2NTcgLTQuOTI3NzMsMC43NzQxNCIgc3Ryb2tlLXdpZHRoPSIxLjUiLz48L2c+PC9nPjwvZz48L3N2Zz48IS0tcm90YXRpb25DZW50ZXI6OS44ODEzMzUwMDAwMDAwMDc6OS44ODEzMzUwMDAwMDAwMDctLT4=" alt="">坐标系设置</strong><button id="axis-settings-close" type="button" aria-label="收起坐标系设置" title="收起"><img class="axis-settings-icon" src="data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgd2lkdGg9IjI0IiBoZWlnaHQ9IjI0IiB2aWV3Qm94PSIwLDAsMjQsMjQiPjxnIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzAwMDAwMCIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS1taXRlcmxpbWl0PSIxMCI+PHBhdGggZD0iTTE0LjUsOC4ydi0yLjJjMCwtMS4zOCAtMS4xMiwtMi41IC0yLjUsLTIuNWgtNmMtMS4zOCwwIC0yLjUsMS4xMiAtMi41LDIuNXYxMmMwLDEuMzggMS4xMiwyLjUgMi41LDIuNWg2YzEuMzgsMCAyLjUsLTEuMTIgMi41LC0yLjV2LTIuMiIvPjxwYXRoIGQ9Ik05LDEyaDExLjMiLz48cGF0aCBkPSJNMTcsOC41bDMuNSwzLjVsLTMuNSwzLjUiLz48L2c+PC9zdmc+" alt=""></button></div>
+                        panel.innerHTML = `<div class="axis-settings-heading"><strong><img class="axis-settings-icon" src="data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgd2lkdGg9IjE5Ljc2MjczIiBoZWlnaHQ9IjE5Ljc2MjczIiB2aWV3Qm94PSIwLDAsMTkuNzYyNzMsMTkuNzYyNzMiPjxkZWZzPjxtYXNrIGlkPSJnZWFyLWdhcCIgbWFza1VuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeD0iMCIgeT0iMCIgd2lkdGg9IjE5Ljc2MjczIiBoZWlnaHQ9IjE5Ljc2MjczIj48cmVjdCB3aWR0aD0iMTkuNzYyNzMiIGhlaWdodD0iMTkuNzYyNzMiIGZpbGw9IiNmZmYiLz48Y2lyY2xlIGN4PSIxNS4zMjIxIiBjeT0iNC4xNzM0IiByPSI1LjU0MDYiIGZpbGw9IiMwMDAiLz48L21hc2s+PC9kZWZzPjxnIG1hc2s9InVybCgjZ2Vhci1nYXApIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMjMwLjExODY2LC0xNzAuMTE4NjYpIj48ZyBzdHJva2UtbWl0ZXJsaW1pdD0iMTAiPjxwYXRoIGQ9Ik0yMzAuMTE4NjcsMTg5Ljg4MTR2LTE5Ljc2MjczaDE5Ljc2MjczdjE5Ljc2MjczeiIgZmlsbC1vcGFjaXR5PSIwLjAwNzg0IiBmaWxsPSIjYzJmZmZmIiBzdHJva2U9Im5vbmUiIHN0cm9rZS13aWR0aD0iMCIgc3Ryb2tlLWxpbmVjYXA9ImJ1dHQiLz48ZyBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCI+PHBhdGggZD0iTTIzNC4zMzcyOSwxODguNTc0MjdsMC4xNzg2MywtMTYuNjEyNjUiIHN0cm9rZS13aWR0aD0iMiIvPjxwYXRoIGQ9Ik0yNDguMDg0MzQsMTg1LjU5Njk5bC0xNi42MTM1NSwwLjA0MzgxIiBzdHJva2Utd2lkdGg9IjIiLz48ZyBzdHJva2Utd2lkdGg9IjIiPjxwYXRoIGQ9Ik0yMzQuMzM3MjksMTcxLjQyNTczbC0xLjk2NDk0LDIuODU4MDkiLz48cGF0aCBkPSJNMjM2LjY1OTQ5LDE3NC40NjI0NWwtMi4xNDM1NywtMy4wMzY3MiIvPjwvZz48ZyBzdHJva2Utd2lkdGg9IjIiPjxwYXRoIGQ9Ik0yNDUuNTg2MTksMTgzLjM1MzA1bDIuOTM1NzUsMS44NDY5Ii8+PHBhdGggZD0iTTI0NS41ODIzMiwxODcuNjQzOTFsMi45NDY4OSwtMi4yNjU0NyIvPjwvZz48cGF0aCBkPSJNMjQ1Ljg0NTkyLDE3NC45MjIzOGMtMS4xNTMyMyw1LjkzMzg4IC0zLjIxMTc3LDEyLjcyODk3IC01Ljg0NDQ2LDUuNTAyMTZjLTIuNDYzODYsLTYuODU2NjkgLTQuMDE5OTksLTMuMDk2NTcgLTQuOTI3NzMsMC43NzQxNCIgc3Ryb2tlLXdpZHRoPSIxLjUiLz48L2c+PC9nPjwvZz48L2c+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTAuOTgxNSwwLjEwMDApIHNjYWxlKDAuNikiPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0yMzIuNzY2MTEsLTE3My4yMjE1OCkiPjxnIGZpbGw9IiMwMDAwMDAiIHN0cm9rZT0iIzAwMDAwMCIgc3Ryb2tlLXdpZHRoPSIwLjYyNSIgc3Ryb2tlLW1pdGVybGltaXQ9IjEwIj48cGF0aCBkPSJNMjM5LjU5NTI1LDE4NS4wMTIyNmMtMC4xMzkzOSwwLjA4MTExIC0wLjI1MTQ2LDAuMTg2MzEgLTAuMzUxOTQsMC4zMTE0M2MtMC4xMDA0OSwwLjEyNTExIC0wLjE5NTE1LDAuMjYwMTcgLTAuMzA1NTksMC4zOTEwOWMtMC4xMTA0NCwwLjEzMDg5IC0wLjE5NTE1LDAuMjYwMTcgLTAuMzA1NTksMC4zOTEwOWMtMC4xMTA0NCwwLjEzMDg5IC0wLjIyMjQ5LDAuMjM2MDkgLTAuMzUxOTQsMC4zMTE0M2MtMC4xMTk0OSwwLjA2OTUzIC0wLjIzMDY0LDAuMTA3NTUgLTAuMzU5MiwwLjExNTdjLTAuMTI4NTUsMC4wMDgxNiAtMC4yNTg3MiwtMC4wMDk0IC0wLjM4MDU2LC0wLjA1ODQ3Yy0wLjA4NDU0LC0wLjAzMDc4IC0wLjE5MDY1LC0wLjA3NTY2IC0wLjMxMjUsLTAuMTI0NzJjLTAuMTIxODUsLTAuMDQ5MDYgLTAuMjYxMDgsLTAuMTI4IC0wLjM5NDUxLC0wLjE5Njk2Yy0wLjEzMzQ0LC0wLjA2ODk4IC0wLjI4ODQsLTAuMTUyMDYgLTAuNDMzNDQsLTAuMjQwOTdjLTAuMTQ1MDQsLTAuMDg4ODkgLTAuMjkwMDMsLTAuMTc3NzcgLTAuNDE5MzIsLTAuMjYyNWMtMC4xMjkyNiwtMC4wODQ3MyAtMC4yMzg2MywtMC4xODEwMyAtMC4zNDIxOSwtMC4yNjczOWMtMC4xMDM1OCwtMC4wODYzNSAtMC4xNjU2NiwtMC4xNzAxOCAtMC4yMTIwMiwtMC4yNDk4NWMtMC4wODExMSwtMC4xMzkzOSAtMC4xMTY1OSwtMC4yOTIwMiAtMC4xMTA2NCwtMC40NDIxMmMwLjAwNTk3LC0wLjE1MDA5IDAuMDM3NjUsLTAuMzAxODEgMC4wODUwNywtMC40NDkzN2MwLjA0NzQzLC0wLjE0NzU2IDAuMTE0NzcsLTAuMzA2NyAwLjE4NzkxLC0wLjQ1NTg4YzAuMDczMTMsLTAuMTQ5MTkgMC4xNDA0OSwtMC4zMDgzMiAwLjE4NzkxLC0wLjQ1NTg4YzAuMDQ3NDMsLTAuMTQ3NTYgMC4wNzkxMSwtMC4yOTkyOCAwLjA5MDg3LC0wLjQzOTQxYzAuMDExNzcsLTAuMTQwMTMgLTAuMDE3OTMsLTAuMjgyOCAtMC4wOTkwNCwtMC40MjIxOWMtMC4wNzUzMywtMC4xMjk0NSAtMC4xODQ2OSwtMC4yMjU3NyAtMC4zMTgxMSwtMC4yOTQ3M2MtMC4xMzM0NCwtMC4wNjg5OCAtMC4yNzUyLC0wLjEwNjQ0IC0wLjQzMjcsLTAuMTQ4MDljLTAuMTU3NTEsLTAuMDQxNjQgLTAuMzIzMzYsLTAuMDUxNzcgLTAuNDk0OTgsLTAuMDcxODVjLTAuMTcxNjQsLTAuMDIwMDkgLTAuMzMzMzIsLTAuMDQ1OTggLTAuNDk0OTgsLTAuMDcxODVjLTAuMTYxNjgsLTAuMDI1ODkgLTAuMzA1MDcsLTAuMDg5MDYgLTAuNDM4NDksLTAuMTU4MDVjLTAuMTMzNDQsLTAuMDY4OTggLTAuMjQyNzksLTAuMTY1MjggLTAuMzI5NywtMC4zMTQ2NmMtMC4wNDA1NiwtMC4wNjk3IC0wLjA3MjgsLTAuMTcwOTEgLTAuMDk2NywtMC4zMDM2MWMtMC4wMjM5LC0wLjEzMjcxIC0wLjA1MzYsLTAuMjc1MzggLTAuMDYzMzksLTAuNDI5NjJjLTAuMDA5NzksLTAuMTU0MjQgLTAuMDE1NCwtMC4zMjQyOCAtMC4wMjEwMiwtMC40OTQyN2MtMC4wMDU2MiwtMC4xNzAwMiAtMC4wMDEyOSwtMC4zNDU3OSAwLjAwODg1LC0wLjUxMTY1YzAuMDEwMTQsLTAuMTY1ODQgMC4wMTYwOSwtMC4zMTU5MiAwLjAyNzg2LC0wLjQ1NjA1YzAuMDExNzcsLTAuMTQwMTMgMC4wMzA5NywtMC4yNDQ2IDAuMDQ1OTgsLTAuMzMzMzJjMC4wMjc1MiwtMC4xMzU5NyAwLjA4MjM2LC0wLjI0Nzg1IDAuMTUyOTcsLTAuMzU1NTljMC4wNzA2MSwtMC4xMDc3MyAwLjE2ODU0LC0wLjE5MTM3IDAuMjc4MDgsLTAuMjU1MTFjMC4xMzkzOSwtMC4wODExMSAwLjI4NjIzLC0wLjEyNjU2IDAuNDQ0NjYsLTAuMTUyMDljMC4xNTg0MiwtMC4wMjU1NCAwLjMyMjYyLC0wLjA0MTEgMC40ODY4MywtMC4wNTY2OWMwLjE2NDIxLC0wLjAxNTU5IDAuMzI4NDEsLTAuMDMxMTUgMC40ODY4MywtMC4wNTY2OWMwLjE1ODQyLC0wLjAyNTU0IDAuMzA1MjQsLTAuMDcwOTggMC40NDQ2NiwtMC4xNTIwOWMwLjE3OTI0LC0wLjEwNDI5IDAuMjk5NjMsLTAuMjQwOTggMC4zNTUzOCwtMC40MjAwNGMwLjA1NTc2LC0wLjE3OTA2IDAuMDY0MjUsLTAuMzcwNjEgLTAuMDA0MzcsLTAuNTU3MjZjLTAuMDcwMjUsLTAuMjEyMzcgLTAuMTUwNDYsLTAuNDE4OTUgLTAuMjIwNzMsLTAuNjMxMzFjLTAuMDcwMjUsLTAuMjEyMzcgLTAuMTUwNDYsLTAuNDE4OTUgLTAuMjIwNzMsLTAuNjMxMzFjLTAuMDYyODQsLTAuMTc2NyAtMC4wNzQyNCwtMC4zNTY2NyAtMC4wMjI2NSwtMC41MTk5OGMwLjA1MTYsLTAuMTYzMzEgMC4xNTA0NSwtMC4zMTQxMyAwLjI4NjU4LC0wLjQ0NjY2YzAuMTQxOTQsLTAuMTIyNTcgMC4yNzk3MiwtMC4yMjk0IDAuNDMzMjUsLTAuMzMyMDZjMC4xNTM1MywtMC4xMDI2NiAwLjMxMjg0LC0wLjE5NTM2IDAuNDYyMjIsLTAuMjgyMjhjMC4xNTkzMiwtMC4wOTI3IDAuMzM0MzgsLTAuMTgxMjQgMC40OTk1LC0wLjI2Mzk5YzAuMTY1MTIsLTAuMDgyNzQgMC4zNDU5NywtMC4xNjEzNCAwLjUyMjY4LC0wLjIyNDE2YzAuMTc2NywtMC4wNjI4NCAwLjM1NjY3LC0wLjA3NDI0IDAuNTE5OTgsLTAuMDIyNjVjMC4xNjMzMSwwLjA1MTYgMC4zMDgzMiwwLjE0MDQ5IDAuNDQwODYsMC4yNzY2MmMwLjE0OTkzLDAuMTY2MDEgMC4yODk4OCwwLjMzNzgyIDAuNDI5ODIsMC41MDk2NGMwLjEzOTk2LDAuMTcxODEgMC4yNzk5MSwwLjM0MzYzIDAuNDI5ODIsMC41MDk2NGMwLjEyODM3LDAuMTUxODkgMC4yODkxNCwwLjI0NDk0IDAuNDgyMzIsMC4yNzkxNmMwLjE5MzIsMC4wMzQyIDAuMzcxNTIsLTAuMDAyOSAwLjU0MDc4LC0wLjEwMTRjMC4xMzkzOSwtMC4wODExMSAwLjI1MTQ2LC0wLjE4NjMxIDAuMzUxOTQsLTAuMzExNDNjMC4xMDA0OSwtMC4xMjUxMSAwLjE5NTE1LC0wLjI2MDE3IDAuMzA1NTksLTAuMzkxMDljMC4xMTA0NCwtMC4xMzA4OSAwLjE5NTE1LC0wLjI2MDE3IDAuMzA1NTksLTAuMzkxMDljMC4xMTA0NCwtMC4xMzA4OSAwLjIyMjQ5LC0wLjIzNjA5IDAuMzUxOTQsLTAuMzExNDNjMC4xMTk0OSwtMC4wNjk1MyAwLjI0MDYsLTAuMTEzMzQgMC4zNjkxNiwtMC4xMjE0OWMwLjEyODU1LC0wLjAwODE2IDAuMjQ4NzYsMC4wMTUxOSAwLjM4MDU2LDAuMDU4NDdjMC4wODQ1NCwwLjAzMDc4IDAuMTkwNjUsMC4wNzU2NiAwLjMxMjUsMC4xMjQ3MmMwLjEyMTg1LDAuMDQ5MDYgMC4yNjEwOCwwLjEyOCAwLjM5NDUxLDAuMTk2OTZjMC4xMzM0NCwwLjA2ODk4IDAuMjg4NCwwLjE1MjA2IDAuNDMzNDQsMC4yNDA5N2MwLjE0NTA0LDAuMDg4ODkgMC4yOTAwMywwLjE3Nzc3IDAuNDE5MzIsMC4yNjI1YzAuMTI5MjYsMC4wODQ3MyAwLjIzODYzLDAuMTgxMDMgMC4zNDIxOSwwLjI2NzM5YzAuMTAzNTgsMC4wODYzNSAwLjE2NTY2LDAuMTcwMTggMC4yMTIwMiwwLjI0OTg1YzAuMDgxMTEsMC4xMzkzOSAwLjExNjU5LDAuMjkyMDIgMC4xMTA2NCwwLjQ0MjEyYy0wLjAwNTk3LDAuMTUwMDkgLTAuMDM3NjUsMC4zMDE4MSAtMC4wODUwNywwLjQ0OTM3Yy0wLjA0NzQzLDAuMTQ3NTYgLTAuMTE0NzcsMC4zMDY3IC0wLjE4NzkxLDAuNDU1ODhjLTAuMDczMTMsMC4xNDkxOSAtMC4xNDA0OSwwLjMwODMyIC0wLjE4NzkxLDAuNDU1ODhjLTAuMDQ3NDMsMC4xNDc1NiAtMC4wNzkxMSwwLjI5OTI4IC0wLjA5MDg3LDAuNDM5NDFjLTAuMDExNzcsMC4xNDAxMyAwLjAxNzkzLDAuMjgyOCAwLjA5OTA0LDAuNDIyMTljMC4wNzUzMywwLjEyOTQ1IDAuMTg0NjksMC4yMjU3NyAwLjMxODExLDAuMjk0NzNjMC4xMzM0NCwwLjA2ODk4IDAuMjc1MiwwLjEwNjQ0IDAuNDMyNywwLjE0ODA5YzAuMTU3NTEsMC4wNDE2NCAwLjMyMzM2LDAuMDUxNzcgMC40OTQ5OCwwLjA3MTg1YzAuMTcxNjQsMC4wMjAwOSAwLjMzMzMyLDAuMDQ1OTggMC40OTQ5OCwwLjA3MTg1YzAuMTYxNjgsMC4wMjU4OSAwLjMwNTA3LDAuMDg5MDYgMC40Mzg0OSwwLjE1ODA1YzAuMTMzNDQsMC4wNjg5OCAwLjI0Mjc5LDAuMTY1MjggMC4zMjk3LDAuMzE0NjZjMC4wNDYzNSwwLjA3OTY2IDAuMDc4NTgsMC4xODA4NSAwLjEwMjQ5LDAuMzEzNThjMC4wMjM5LDAuMTMyNzEgMC4wNDc4LDAuMjY1NDIgMC4wNjMzOSwwLjQyOTYyYzAuMDE1NTksMC4xNjQyMSAwLjAxNTQsMC4zMjQyOCAwLjAyMTAyLDAuNDk0MjdjMC4wMDU2MiwwLjE3MDAyIC0wLjAwNDUxLDAuMzM1ODUgLTAuMDE0NjQsMC41MDE2OWMtMC4wMTAxNCwwLjE2NTg0IC0wLjAyMTg5LDAuMzA1OTYgLTAuMDMzNjUsMC40NDYxMWMtMC4wMTE3NywwLjE0MDEzIC0wLjAyNTE2LDAuMjU0NTYgLTAuMDQ1OTgsMC4zMzMzMmMtMC4wMjc1MiwwLjEzNTk3IC0wLjA4MjM2LDAuMjQ3ODUgLTAuMTQzMDEsMC4zNDk3OWMtMC4wNjA2NSwwLjEwMTkzIC0wLjE1ODYsMC4xODU1OCAtMC4yNjgxMiwwLjI0OTMxYy0wLjEyOTQ1LDAuMDc1MzMgLTAuMjc2MjcsMC4xMjA3NyAtMC40NDQ2NiwwLjE1MjA5Yy0wLjE2ODM2LDAuMDMxMzIgLTAuMzMyNTgsMC4wNDY5IC0wLjQ5Njc5LDAuMDYyNDljLTAuMTY0MjEsMC4wMTU1OSAtMC4zMzgzNywwLjAzNjk0IC0wLjQ5Njc5LDAuMDYyNDljLTAuMTU4NDIsMC4wMjU1NCAtMC4zMDUyNCwwLjA3MDk4IC0wLjQzNDcsMC4xNDYzYy0wLjE2OTI3LDAuMDk4NDkgLTAuMjc1NTQsMC4yMTM2NiAtMC4zMzQ1NiwwLjM0MTI5Yy0wLjA1OTAyLDAuMTI3NjQgLTAuMDc2NTcsMC4yNTc4MiAtMC4wNjI2NCwwLjM5NjMxYzAuMDEzOTYsMC4xMzg1IDAuMDQzNjQsMC4yODExNyAwLjEwNDg1LDAuNDMyMTdjMC4wNjEyLDAuMTUwOTggMC4xMTA4MSwwLjI4MjA2IDAuMTU2MjUsMC40Mjg5MWMwLjAzODAyLDAuMTExMTYgMC4wNzYwNSwwLjIyMjMzIDAuMTE0MDgsMC4zMzM0OGMwLjAzODAyLDAuMTExMTYgMC4wNzAyNSwwLjIxMjM3IDAuMTE0MDgsMC4zMzM0OGMwLjA2ODYyLDAuMTg2NjUgMC4wNzQyNCwwLjM1NjY3IDAuMDI4NDUsMC41Mjk5M2MtMC4wNDU4LDAuMTczMjcgLTAuMTUwNDUsMC4zMTQxMyAtMC4zMDIzMywwLjQ0MjQ5Yy0wLjE0MTk0LDAuMTIyNTcgLTAuMjc5NzIsMC4yMjk0IC0wLjQzMzI1LDAuMzMyMDZjLTAuMTUzNTMsMC4xMDI2NiAtMC4zMTI4NCwwLjE5NTM2IC0wLjQ3MjE2LDAuMjg4MDZjLTAuMTU5MzIsMC4wOTI3IC0wLjMzNDM4LDAuMTgxMjQgLTAuNDk5NSwwLjI2Mzk5Yy0wLjE2NTEyLDAuMDgyNzQgLTAuMzQ1OTcsMC4xNjEzNCAtMC41MjI2OCwwLjIyNDE2Yy0wLjE3NjcsMC4wNjI4NCAtMC4zNTY2NywwLjA3NDI0IC0wLjUxOTk4LDAuMDIyNjVjLTAuMTYzMzEsLTAuMDUxNiAtMC4zMDgzMiwtMC4xNDA0OSAtMC40NDY2NiwtMC4yODY1OGMtMC4xNDk5MywtMC4xNjYwMSAtMC4yODk4OCwtMC4zMzc4MiAtMC40Mjk4MiwtMC41MDk2NGMtMC4xMzk5NiwtMC4xNzE4MSAtMC4yNzk5MSwtMC4zNDM2MyAtMC40Mjk4MiwtMC41MDk2NGMtMC4xMjgzNywtMC4xNTE4OSAtMC4yODkxNCwtMC4yNDQ5NCAtMC40ODIzMiwtMC4yNzkxNmMtMC4xOTMyLC0wLjAzNDIgLTAuMzYxNTQsLTAuMDAyODkgLTAuNTMwODMsMC4wOTU2ek0yNDMuODE4MiwxODQuNjg3NjZjLTAuMDMyMjMsLTAuMTAxMjEgLTAuMDgwMjIsLTAuMjA2NTggLTAuMTM1NjMsLTAuMzQ3NmMtMC4wNTU0MiwtMC4xNDEwNCAtMC4xMTA4MSwtMC4yODIwNiAtMC4xNjYyMywtMC40MjMxYy0wLjA1NTQyLC0wLjE0MTA0IC0wLjEwMDg1LC0wLjI4Nzg2IC0wLjE0MDUsLTAuNDI0NzRjLTAuMDM5NjUsLTAuMTM2ODcgLTAuMDc3NjksLTAuMjQ4MDIgLTAuMDg4MzYsLTAuMzM1MTJjLTAuMDU4NSwtMC4zNTI1IC0wLjAxODMxLC0wLjY5NTc2IDAuMTIyMTYsLTEuMDA0MTFjMC4xNDA0OSwtMC4zMDgzMiAwLjM2NzE1LC0wLjU2MDE4IDAuNjg1NzksLTAuNzQ1NThjMC4xMDk1MywtMC4wNjM3MyAwLjI0MDYsLTAuMTEzMzQgMC40MDMyLC0wLjE1NDY0YzAuMTYyNTgsLTAuMDQxMjcgMC4zMjUxNywtMC4wODI1NyAwLjUwMzUsLTAuMTE5NjhjMC4xNzgzMiwtMC4wMzcxMiAwLjM0NjcxLC0wLjA2ODQ2IDAuNTEwOTIsLTAuMDg0MDJjMC4xNjQyMSwtMC4wMTU1OSAwLjMxNjgyLC0wLjA1MTA2IDAuNDM5NTgsLTAuMDY5MThjMC4wNTE3NywtMC4zMjMzNiAwLjA4Nzc4LC0wLjY1MDg3IDAuMDg4MTQsLTAuOTcwOTZjMC4wMDAzNCwtMC4zMjAwOCAtMC4wMzA4LC0wLjY0ODUxIC0wLjA3MTkxLC0wLjk3MTE0bC0wLjAwNTc5LC0wLjAwOTk2bC0xLjMzNjUxLC0wLjIzNTNjLTAuMjQwNDQsLTAuMDQ2NjkgLTAuNDYyNTksLTAuMTMwNyAtMC42NjgwOCwtMC4yNzc3MWMtMC4yMDU1LC0wLjE0NzAxIC0wLjM2MTIyLC0wLjMyMjk3IC0wLjQ4Mjg5LC0wLjUzMjA5Yy0wLjEyMTY3LC0wLjIwOTExIC0wLjE5MzU3LC0wLjQ0NzE4IC0wLjIxOTgyLC0wLjY5ODQ4Yy0wLjAyNjI2LC0wLjI1MTMgMC4wMTA0OCwtMC40ODU5MyAwLjA4ODY5LC0wLjcxODA1bDAuNDQ3NTEsLTEuMjQ2NzFsLTAuMDA1NzksLTAuMDA5OTZjMCwwIC0wLjAyNzM0LC0wLjAyNDA4IC0wLjA2MDQ3LC0wLjA1ODEyYy0wLjAzMzEzLC0wLjAzNDA1IC0wLjA2NDYyLC0wLjA0MjM2IC0wLjA3MDQzLC0wLjA1MjMyYy0wLjIyODY3LC0wLjE4NjgzIC0wLjQ4MTQyLC0wLjM0NjMzIC0wLjczODMzLC0wLjQ5MDA2Yy0wLjI1NjkzLC0wLjE0Mzc0IC0wLjUyNzk1LC0wLjI2NTk0IC0wLjgwODk0LC0wLjM4MjM1bC0wLjAwOTk2LDAuMDA1NzlsLTAuODYzNTUsMS4wMzU2M2MtMC4xMzAzNSwwLjE0MjQ5IC0wLjI3MjI4LDAuMjY1MDYgLTAuNDMxNTksMC4zNTc3NmMtMC4yNjg4NCwwLjE1NjQzIC0wLjU0MjU4LDAuMjM1NzUgLTAuODM2OTgsMC4yMzM3N2MtMC4yNTI5MywwLjAwMDU1IC0wLjQ4MzQxLC0wLjA1MTk1IC0wLjcxMTM1LC0wLjE0NTljLTAuMjI3OTQsLTAuMDkzOTUgLTAuNDEzNTIsLTAuMjUyNTYgLTAuNTc1MDMsLTAuNDM4NDhsLTAuODU5NjYsLTEuMDE5MjdjLTAuMzA3NzgsMC4xMTI0NSAtMC41OTgxOSwwLjI1NDc2IC0wLjg4Njk1LDAuNDIyNzhjLTAuMTM5MzksMC4wODExMSAtMC4yNzg4MiwwLjE2MjIzIC0wLjQxMjQyLDAuMjUzM2MtMC4xMzM2MSwwLjA5MTA3IC0wLjI2NzIzLDAuMTgyMTQgLTAuMzk1MDMsMC4yODMxOGMwLjA3NjA1LDAuMjIyMzMgMC4xNTYyNSwwLjQyODkxIDAuMjM2NDgsMC42MzU0OGMwLjA4MDIyLDAuMjA2NTggMC4xNTA0NiwwLjQxODk1IDAuMjIwNzMsMC42MzEzMWMwLjA1ODY1LDAuMTkyNDYgMC4wOTE2MiwwLjM4NjUzIDAuMDk4ODYsMC41ODIyNGMwLjAwNzI1LDAuMTk1NzIgLTAuMDI2OTYsMC4zODg5IC0wLjA4MjcyLDAuNTY3OTZjLTAuMDU1NzYsMC4xNzkwNiAtMC4xNTg3NiwwLjM0NTYzIC0wLjI3MzM2LDAuNDkyM2MtMC4xMTQ2LDAuMTQ2NjQgLTAuMjY2NDksMC4yNzUwMiAtMC40NDU3MywwLjM3OTMyYy0wLjE3OTI0LDAuMTA0MjkgLTAuMzU1OTMsMC4xNjcxMiAtMC41NTAwMywwLjIwMDA5bC0wLjAwOTk2LDAuMDA1NzlsLTEuMzA3MTUsMC4yMjc0NGwtMC4wMDk5NiwwLjAwNTc5Yy0wLjA1MTc3LDAuMzIzMzYgLTAuMDc3ODMsMC42NDUwNyAtMC4wODgxNCwwLjk3MDk2Yy0wLjAxMDMsMC4zMjU4OCAwLjAxNTA3LDAuNjQ0MzUgMC4wNzE5MSwwLjk3MTE0bDAuMDA1NzksMC4wMDk5NmwxLjMzNjUxLDAuMjM1M2MwLjI0MDQ0LDAuMDQ2NjkgMC40NjI1OSwwLjEzMDcgMC42NjgwOCwwLjI3NzcxYzAuMjA1NSwwLjE0NzAxIDAuMzYxMjIsMC4zMjI5NyAwLjQ4Mjg5LDAuNTMyMDljMC4xMjE2NywwLjIwOTExIDAuMjEzNDgsMC40MzU1OSAwLjIzMzk0LDAuNjc2OTNjMC4wMjA0NiwwLjI0MTM0IC0wLjAxMDQ4LDAuNDg1OTMgLTAuMDg4NjksMC43MTgwNWwtMC40NDc1MSwxLjI0NjcxbDAuMDA1NzksMC4wMDk5NmMwLDAgMC4wMjczNCwwLjAyNDA4IDAuMDYwNDcsMC4wNTgxMmMwLjAzMzEzLDAuMDM0MDUgMC4wNjQ2MiwwLjA0MjM2IDAuMDcwNDMsMC4wNTIzMmMwLjIyODY3LDAuMTg2ODMgMC40ODE0MiwwLjM0NjMzIDAuNzM4MzMsMC40OTAwNmMwLjI1NjkzLDAuMTQzNzQgMC41Mjc5NSwwLjI2NTk0IDAuODA4OTQsMC4zODIzNWwwLjAwOTk2LC0wLjAwNTc5bDAuODYzNTUsLTEuMDM1NjNjMC4xMzAzNSwtMC4xNDI0OSAwLjI3MjI4LC0wLjI2NTA2IDAuNDMxNTksLTAuMzU3NzZjMC4yNjg4NCwtMC4xNTY0MyAwLjU0MjU4LC0wLjIzNTc1IDAuODM2OTgsLTAuMjMzNzdjMC4yNTI5MywtMC4wMDA1NSAwLjQ4MzQxLDAuMDUxOTUgMC43MTEzNSwwLjE0NTljMC4yMjc5NCwwLjA5Mzk1IDAuNDEzNTIsMC4yNTI1NiAwLjU3NTAzLDAuNDM4NDhsMC44NTk2NiwxLjAxOTI3YzAuMzA3NzgsLTAuMTEyNDUgMC41OTgxOSwtMC4yNTQ3NiAwLjg4Njk1LC0wLjQyMjc4YzAuMTM5MzksLTAuMDgxMTEgMC4yNzg4MiwtMC4xNjIyMyAwLjQxMjQyLC0wLjI1MzNjMC4xMzM2MSwtMC4wOTEwNyAwLjI1MTQ2LC0wLjE4NjMxIDAuMzY5MzQsLTAuMjgxNTR6TTIzNy43NDQyNiwxODEuMzA0MjhjLTAuMTc5NjEsLTAuMzA4NjkgLTAuMjkzNjksLTAuNjQyMTcgLTAuMzMwNjMsLTAuOTgwNTRjLTAuMDM2OTQsLTAuMzM4MzcgLTAuMDE2NjcsLTAuNjcwMDUgMC4wNjY1OCwtMC45ODUwOGMwLjA4MzI4LC0wLjMxNTAzIDAuMjI5NTUsLTAuNjEzMzkgMC40Mjg4OCwtMC44ODkzMmMwLjE5OTMyLC0wLjI3NTkyIDAuNDYzMjcsLTAuNTA5NDkgMC43NzE5NiwtMC42ODkxMWMwLjMwODY5LC0wLjE3OTYxIDAuNjQyMTcsLTAuMjkzNjkgMC45ODA1NCwtMC4zMzA2M2MwLjMzODM3LC0wLjAzNjk0IDAuNjcwMDUsLTAuMDE2NjcgMC45ODUwOCwwLjA2NjU4YzAuMzE1MDMsMC4wODMyOCAwLjYxMzM5LDAuMjI5NTUgMC44ODkzMiwwLjQyODg4YzAuMjc1OTIsMC4xOTkzMiAwLjUwOTQ5LDAuNDYzMjcgMC42ODkxMSwwLjc3MTk2YzAuMTc5NjEsMC4zMDg2OSAwLjI5MzY5LDAuNjQyMTcgMC4zMzA2MywwLjk4MDU0YzAuMDM2OTQsMC4zMzgzNyAwLjAxNjY3LDAuNjcwMDUgLTAuMDY2NTgsMC45ODUwOGMtMC4wODMyOCwwLjMxNTAzIC0wLjIyOTU1LDAuNjEzMzkgLTAuNDI4ODgsMC44ODkzMmMtMC4xOTkzMiwwLjI3NTkyIC0wLjQ2MzI3LDAuNTA5NDkgLTAuNzcxOTYsMC42ODkxMWMtMC4zMDg2OSwwLjE3OTYxIC0wLjY0MjE3LDAuMjkzNjkgLTAuOTgwNTQsMC4zMzA2M2MtMC4zMzgzNywwLjAzNjk0IC0wLjY3MDA1LDAuMDE2NjcgLTAuOTg1MDgsLTAuMDY2NThjLTAuMzE1MDMsLTAuMDgzMjggLTAuNjEzMzksLTAuMjI5NTUgLTAuODg5MzIsLTAuNDI4ODhjLTAuMjc1OTIsLTAuMTk5MzIgLTAuNTA5NDksLTAuNDYzMjcgLTAuNjg5MTEsLTAuNzcxOTZ6TTI0MS40NzgzMSwxNzkuMTMxNTZjLTAuMTIxNjcsLTAuMjA5MTEgLTAuMjcxNiwtMC4zNzUxMiAtMC40NTU1MywtMC41MDgwMWMtMC4xODM5NSwtMC4xMzI4OSAtMC4zODYxOSwtMC4yMjg0NyAtMC41OTY3NSwtMC4yOTI1NGMtMC4yMTA1NiwtMC4wNjQwNyAtMC40Mzc3OCwtMC4wNjUxNiAtMC42NjMzNiwtMC4wNDA1M2MtMC4yMjU1OSwwLjAyNDYzIC0wLjQ0NzkyLDAuMTAwNjkgLTAuNjQ3MDYsMC4yMTY1NmMtMC4xOTkxNSwwLjExNTg4IC0wLjM3NTEyLDAuMjcxNiAtMC41MDgwMSwwLjQ1NTUzYy0wLjEzMjg5LDAuMTgzOTUgLTAuMjI4NDcsMC4zODYxOSAtMC4yOTI1NCwwLjU5Njc1Yy0wLjA2NDA3LDAuMjEwNTYgLTAuMDY1MTYsMC40Mzc3OCAtMC4wNDA1MywwLjY2MzM2YzAuMDI0NjMsMC4yMjU1OSAwLjEwMDY5LDAuNDQ3OTIgMC4yMTY1NiwwLjY0NzA2YzAuMTE1ODgsMC4xOTkxNSAwLjI3MTYsMC4zNzUxMiAwLjQ1NTUzLDAuNTA4MDFjMC4xODM5NSwwLjEzMjg5IDAuMzg2MTksMC4yMjg0NyAwLjU5Njc1LDAuMjkyNTRjMC4yMTA1NiwwLjA2NDA3IDAuNDM3NzgsMC4wNjUxNiAwLjY2MzM2LDAuMDQwNTNjMC4yMjU1OSwtMC4wMjQ2MyAwLjQ0NzkyLC0wLjEwMDY5IDAuNjQ3MDYsLTAuMjE2NTZjMC4xOTkxNSwtMC4xMTU4OCAwLjM3NTEyLC0wLjI3MTYgMC41MDgwMSwtMC40NTU1M2MwLjEzMjg5LC0wLjE4Mzk1IDAuMjI4NDcsLTAuMzg2MTkgMC4yOTI1NCwtMC41OTY3NWMwLjA2NDA3LC0wLjIxMDU2IDAuMDY1MTYsLTAuNDM3NzggMC4wNDA1MywtMC42NjMzNmMtMC4wMjQ2MywtMC4yMjU1OSAtMC4xMDA2OSwtMC40NDc5MiAtMC4yMTY1NiwtMC42NDcwNnoiLz48L2c+PC9nPjwvZz48L3N2Zz4=" alt="">坐标系设置</strong><button id="axis-settings-close" type="button" aria-label="收起坐标系设置" title="收起"><img class="axis-settings-icon" src="data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgd2lkdGg9IjI0IiBoZWlnaHQ9IjI0IiB2aWV3Qm94PSIwLDAsMjQsMjQiPjxnIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzAwMDAwMCIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS1taXRlcmxpbWl0PSIxMCI+PHBhdGggZD0iTTE0LjUsOC4ydi0yLjJjMCwtMS4zOCAtMS4xMiwtMi41IC0yLjUsLTIuNWgtNmMtMS4zOCwwIC0yLjUsMS4xMiAtMi41LDIuNXYxMmMwLDEuMzggMS4xMiwyLjUgMi41LDIuNWg2YzEuMzgsMCAyLjUsLTEuMTIgMi41LC0yLjV2LTIuMiIvPjxwYXRoIGQ9Ik05LDEyaDExLjMiLz48cGF0aCBkPSJNMTcsOC41bDMuNSwzLjVsLTMuNSwzLjUiLz48L2c+PC9zdmc+" alt=""></button></div>
                             <div class="axis-ratio-lock settings-item-row"><label for="axis-ratio-lock">锁定轴比例</label><label class="custom-switch-container"><input id="axis-ratio-lock" type="checkbox"><span class="custom-switch"><span class="custom-switch-track"></span><span class="custom-switch-handle"></span></span></label></div>
                             <div class="axis-settings-grid"><span>轴</span><span>单位长度</span><span>下界</span><span>上界</span>
                             ${['x','y','z'].map(axis => `<label for="axis-${axis}-unit" data-axis="${axis}">${axis}</label><input id="axis-${axis}-unit" type="text" readonly inputmode="none" data-axis="${axis}" data-axis-field="unit" aria-label="${axis}轴单位长度"><input id="axis-${axis}-min" type="text" readonly inputmode="none" data-axis="${axis}" data-axis-field="min" aria-label="${axis}轴绘制下界"><input id="axis-${axis}-max" type="text" readonly inputmode="none" data-axis="${axis}" data-axis-field="max" aria-label="${axis}轴绘制上界">`).join('')}</div>
@@ -17458,7 +17826,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                             // Measure the natural content height, then morph dimensions while keeping
                             // the pill's bottom/right anchor. Animating to height:auto would jump.
                             const target = pill.getBoundingClientRect();
-                            const start = visible ? previous : {width:50, height:this.is3DMode ? 140 : 186, bottom:target.bottom};
+                            const start = visible ? previous : {width:50,height:186,bottom:target.bottom};
                             const targetRadius = getComputedStyle(pill).borderRadius;
                             if (target.width > 0 && target.height > 0) {
                                 const animation = pill.animate([
@@ -17490,13 +17858,12 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         this._zViewControlsDirty = false;
                         const pill = document.getElementById('status-pill');
                         const button = document.getElementById('var-lock-btn');
-                        const icon = document.getElementById('pill-edit-icon');
                         const open = !!this.zViewControlsOpen;
                         pill?.classList.toggle('coordinate-mode-3d', this.is3DMode);
                         pill?.classList.toggle('z-height-open', open);
                         const settingsButton = document.getElementById('coordinate-settings-btn');
                         settingsButton?.setAttribute('aria-expanded', String(open));
-                        settingsButton?.setAttribute('aria-hidden', String(this.is3DMode));
+                        settingsButton?.setAttribute('aria-hidden','false');
                         const panel = document.getElementById('axis-settings-panel');
                         if (panel) {
                             panel.inert = !open;
@@ -17504,16 +17871,11 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                             if (heightControls) heightControls.hidden = !this.is3DMode;
                         }
                         if (open) this.updateAxisSettingsPanel();
-                        button?.classList.toggle('z-view-trigger', this.is3DMode);
                         if (button) {
-                            button.title = this.is3DMode ? '坐标系设置' : (this.isAnnotationEditingEnabled ? '禁止批注编辑' : '开启批注编辑');
-                            button.setAttribute('aria-expanded', String(open));
-                            button.setAttribute('aria-disabled', String(!this.is3DMode && this.isAnnotationEditingBlocked()));
+                            button.setAttribute('aria-pressed',String(this.isOperationEditingEnabled()));
+                            button.setAttribute('aria-disabled',String(this.isAnnotationEditingBlocked()));
                         }
-                        if (icon) {
-                            const source = this.is3DMode ? this.zViewIconSrc : document.getElementById(this.isAnnotationEditingEnabled ? 'icon-edit-off' : 'icon-edit-on')?.src;
-                            if (source && icon.src !== source) icon.src = source;
-                        }
+                        this.syncOperationModeControl();
                         if (!this.zHeightSlider) return;
                         const height = (this.offset3D.z || 0) * this.scaleZ3D;
                         const slider = this.zHeightSlider;
@@ -17596,7 +17958,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         this.twoFinger3D = {
                             points, center, distance: Math.max(1, Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y)),
                             scale: this.scale3D, z: this.offset3D.z || 0,
-                            mode: (this.isCoordLocked || verticalGrip) ? 'zoom' : 'pending'
+                            mode: (this.isCoordLocked || verticalGrip || !this.canPan3D()) ? 'zoom' : 'pending'
                         };
                         this.isDragging3D = true;
                         this.dragMode3D = 'two-finger';
@@ -17604,7 +17966,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
 
                     moveTwoFinger3D(touches) {
                         let gesture = this.twoFinger3D;
-                        if (!gesture || (this.isCoordLocked && gesture.mode !== 'zoom') ||
+                        if (!gesture || ((this.isCoordLocked || !this.canPan3D()) && gesture.mode !== 'zoom') ||
                             gesture.points.some(point => !Array.from(touches).some(touch => touch.identifier === point.id))) {
                             this.beginTwoFinger3D(touches);
                             return;
@@ -17718,6 +18080,9 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         this.isFramePlaying = false;
                         this.frameAccumulator = 0;
                         this.globalPlayState = 0;
+                        this.sidebarVariablePlaying = false;
+                        this.syncSidebarMathPlayback();
+                        document.body.classList.remove('arch-playback-surface');
                         this._animationAffected = null;
                         if (this.isAnimatingWithPerformanceMode || this.isUsingLowPrecisionBuffer) {
                             this.restoreOriginalPrecisions();
@@ -17853,7 +18218,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                             shading.set(normal, i * 3);
                         }
                         this.cache3D.meshes.set(index, {
-                            vbo: this.createBuffer(vertices),
+                            pickVertices:vertices, pickNormals:shading, vbo: this.createBuffer(vertices),
                             nbo: this.createBuffer(shading),
                             count: triangles.length,
                             color: entry.color,
@@ -17939,7 +18304,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                             if(!cache.data) return;
                             if(!validBuffer || (this.gl.isBuffer && !this.gl.isBuffer(cache.record.nbo))) {
                                 cache.gl=this.gl;
-                                cache.record={vbo:this.createBuffer(cache.data.vertices),nbo:this.createBuffer(cache.data.normals),
+                                cache.record={pickVertices:cache.data.vertices,pickNormals:cache.data.normals,vbo:this.createBuffer(cache.data.vertices),nbo:this.createBuffer(cache.data.normals),
                                     count:cache.data.vertices.length/3,sampleView:cache.sampleView};
                             }
                         } else {
@@ -17958,7 +18323,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                             }
                             if(!cache.record || !validBuffer) {
                                 cache.gl=this.gl;
-                                cache.record={vbo:this.createBuffer(cache.vertices),count:cache.vertices.length/(thick?7:3),
+                                cache.record={pickVertices:cache.vertices,pickStride:thick?7:3,vbo:this.createBuffer(cache.vertices),count:cache.vertices.length/(thick?7:3),
                                     centers:thick ? null : cache.vertices, mode:thick?this.gl.TRIANGLES:this.gl.LINES,isThick:thick,sampleView:cache.curve.sampleView};
                             }
                             cache.record.thickness=thickness;
@@ -18226,8 +18591,8 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                 if (count > 0) {
                                     const vertices = new Float32Array(lineVerts);
                                     this.cache3D.lines.set(index, {
-                                        centers: useThickLines ? null : vertices,
-                                        vbo: this.createBuffer(vertices),
+                                        pickStride:useThickLines?7:3, centers: useThickLines ? null : vertices,
+                                        pickVertices:vertices, vbo: this.createBuffer(vertices),
                                         count: count,
                                         color: entry.color,
                                         mode: useThickLines ? this.gl.TRIANGLES : this.gl.LINES,
@@ -18331,12 +18696,14 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                     if (vertices.length > 0) {
                                         const vbo = this.gl.createBuffer();
                                         this.gl.bindBuffer(this.gl.ARRAY_BUFFER, vbo);
-                                        this.gl.bufferData(this.gl.ARRAY_BUFFER, new Float32Array(vertices), this.gl.STATIC_DRAW);
+                                        const pickVertices=new Float32Array(vertices);
+                                        this.gl.bufferData(this.gl.ARRAY_BUFFER, pickVertices, this.gl.STATIC_DRAW);
                                         const nbo = this.gl.createBuffer();
                                         this.gl.bindBuffer(this.gl.ARRAY_BUFFER, nbo);
-                                        this.gl.bufferData(this.gl.ARRAY_BUFFER, new Float32Array(normals), this.gl.STATIC_DRAW);
+                                        const pickNormals=new Float32Array(normals);
+                                        this.gl.bufferData(this.gl.ARRAY_BUFFER, pickNormals, this.gl.STATIC_DRAW);
                                         this.cache3D.meshes.set(index, {
-                                            vbo,
+                                            pickVertices,pickNormals,vbo,
                                             nbo,
                                             count: vertices.length / 3,
                                             color: entry.color
@@ -18493,12 +18860,14 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                     if (vertices.length > 0) {
                                         const vbo = this.gl.createBuffer();
                                         this.gl.bindBuffer(this.gl.ARRAY_BUFFER, vbo);
-                                        this.gl.bufferData(this.gl.ARRAY_BUFFER, new Float32Array(vertices), this.gl.STATIC_DRAW);
+                                        const pickVertices=new Float32Array(vertices);
+                                        this.gl.bufferData(this.gl.ARRAY_BUFFER, pickVertices, this.gl.STATIC_DRAW);
                                         const nbo = this.gl.createBuffer();
                                         this.gl.bindBuffer(this.gl.ARRAY_BUFFER, nbo);
-                                        this.gl.bufferData(this.gl.ARRAY_BUFFER, new Float32Array(normals), this.gl.STATIC_DRAW);
+                                        const pickNormals=new Float32Array(normals);
+                                        this.gl.bufferData(this.gl.ARRAY_BUFFER, pickNormals, this.gl.STATIC_DRAW);
                                         this.cache3D.meshes.set(index, {
-                                            vbo,
+                                            pickVertices,pickNormals,vbo,
                                             nbo,
                                             count: vertices.length / 3,
                                             color: entry.color
@@ -18666,14 +19035,16 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                     if (vertices.length > 0) {
                                         const vbo = this.gl.createBuffer();
                                         this.gl.bindBuffer(this.gl.ARRAY_BUFFER, vbo);
-                                        this.gl.bufferData(this.gl.ARRAY_BUFFER, new Float32Array(vertices), this.gl.STATIC_DRAW);
+                                        const pickVertices=new Float32Array(vertices);
+                                        this.gl.bufferData(this.gl.ARRAY_BUFFER, pickVertices, this.gl.STATIC_DRAW);
 
                                         const nbo = this.gl.createBuffer();
                                         this.gl.bindBuffer(this.gl.ARRAY_BUFFER, nbo);
-                                        this.gl.bufferData(this.gl.ARRAY_BUFFER, new Float32Array(normals), this.gl.STATIC_DRAW);
+                                        const pickNormals=new Float32Array(normals);
+                                        this.gl.bufferData(this.gl.ARRAY_BUFFER, pickNormals, this.gl.STATIC_DRAW);
 
                                         this.cache3D.meshes.set(index, {
-                                            vbo,
+                                            pickVertices,pickNormals,vbo,
                                             nbo,
                                             count: vertices.length / 3,
                                             color: entry.color
@@ -18833,14 +19204,16 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                     if (vertices.length > 0) {
                                         const vbo = this.gl.createBuffer();
                                         this.gl.bindBuffer(this.gl.ARRAY_BUFFER, vbo);
-                                        this.gl.bufferData(this.gl.ARRAY_BUFFER, new Float32Array(vertices), this.gl.STATIC_DRAW);
+                                        const pickVertices=new Float32Array(vertices);
+                                        this.gl.bufferData(this.gl.ARRAY_BUFFER, pickVertices, this.gl.STATIC_DRAW);
 
                                         const nbo = this.gl.createBuffer();
                                         this.gl.bindBuffer(this.gl.ARRAY_BUFFER, nbo);
-                                        this.gl.bufferData(this.gl.ARRAY_BUFFER, new Float32Array(normals), this.gl.STATIC_DRAW);
+                                        const pickNormals=new Float32Array(normals);
+                                        this.gl.bufferData(this.gl.ARRAY_BUFFER, pickNormals, this.gl.STATIC_DRAW);
 
                                         this.cache3D.meshes.set(index, {
-                                            vbo,
+                                            pickVertices,pickNormals,vbo,
                                             nbo,
                                             count: vertices.length / 3,
                                             color: entry.color
@@ -18909,9 +19282,9 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                         }
 
                                     } else if (entry.plotType === 'implicit') {
-                                        if (typeof ArchCore !== 'undefined' && ArchCore.active && ArchCore.kernels.flatImplicit3d && ArchCore.kernels.flatImplicit3d(this, entry, index, range))
+                                        if (!this.autoBreakpointDetectionEnabled && typeof ArchCore !== 'undefined' && ArchCore.active && ArchCore.kernels.flatImplicit3d && ArchCore.kernels.flatImplicit3d(this, entry, index, range))
                                             return;
-                                        const mcRes = Math.max(10, Math.min(200, Math.floor(250 / this.implicitPrecisionStep)));
+                                        const mcRes = Math.max(40, Math.min(200, Math.floor(250 / this.implicitPrecisionStep)));
                                         const step = (range * 2) / mcRes;
                                         const values = new Float32Array((mcRes + 1) * (mcRes + 1));
                                         let vIdx = 0;
@@ -18990,7 +19363,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                                         const minAbs = Math.min(Math.abs(v0), Math.abs(v1), Math.abs(v2), Math.abs(v3));
                                                         const maxDiff = Math.max(Math.abs(v0 - v1), Math.abs(v3 - v2), Math.abs(v0 - v3), Math.abs(v1 - v2));
                                                         if (minAbs > 0.01 && maxDiff >= 0.5)
-                                                            skipOutline = true;
+                                                        skipOutline = !ArchSpatial.hosts.refinePlanarCell(this,entry,fx,fy,step,[v0,v1,v2,v3],[pT,pR,pB,pL],advancedFuncsMap);
                                                     }
                                                     if (!skipOutline) {
                                                         switch (sqIdx) {
@@ -19150,14 +19523,16 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                         if (meshVertices.length > 0) {
                                             const vbo = this.gl.createBuffer();
                                             this.gl.bindBuffer(this.gl.ARRAY_BUFFER, vbo);
-                                            this.gl.bufferData(this.gl.ARRAY_BUFFER, new Float32Array(meshVertices), this.gl.STATIC_DRAW);
+                                            const pickVertices=new Float32Array(meshVertices);
+                                            this.gl.bufferData(this.gl.ARRAY_BUFFER, pickVertices, this.gl.STATIC_DRAW);
 
                                             const nbo = this.gl.createBuffer();
                                             this.gl.bindBuffer(this.gl.ARRAY_BUFFER, nbo);
-                                            this.gl.bufferData(this.gl.ARRAY_BUFFER, new Float32Array(meshNormals), this.gl.STATIC_DRAW);
+                                            const pickNormals=new Float32Array(meshNormals);
+                                            this.gl.bufferData(this.gl.ARRAY_BUFFER, pickNormals, this.gl.STATIC_DRAW);
 
                                             this.cache3D.meshes.set(index, {
-                                                vbo,
+                                                pickVertices,pickNormals,vbo,
                                                 nbo,
                                                 count: meshVertices.length / 3,
                                                 color: entry.color
@@ -19169,8 +19544,8 @@ const expressionFunc = new Function(...funcArgs,funcBody);
 
                                     const vertices = new Float32Array(lineVerts);
                                     this.cache3D.lines.set(index, {
-                                        centers: useThickLines ? null : vertices,
-                                        vbo: this.createBuffer(vertices),
+                                        pickStride:useThickLines?7:3, centers: useThickLines ? null : vertices,
+                                        pickVertices:vertices, vbo: this.createBuffer(vertices),
                                         count: count,
                                         color: entry.color,
                                         mode: useThickLines ? this.gl.TRIANGLES : this.gl.LINES,
@@ -19271,7 +19646,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         this.axisCtx.clearRect(0, 0, this.axisCanvas.width, this.axisCanvas.height);
                         const sidebarVisible = !document.body.classList.contains('sidebar-hidden') &&
                             !document.body.classList.contains('annotation-sidebar-hidden');
-                        if (!fullCanvas && this.isPhonePortraitMode() && sidebarVisible && this.currentUIMode !== 'plot')
+                        if (!fullCanvas && this.isPhonePortraitMode() && sidebarVisible && !['plot','geometry'].includes(this.currentUIMode))
                             return;
 
                         const aspect = viewW / viewH;
@@ -19300,15 +19675,33 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         const cacheX = cachedView ? cachedView.x * cacheScale - this.offset3D.x : 0;
                         const cacheY = cachedView ? cachedView.y * cacheScale - this.offset3D.y : 0;
                         const cacheZ = cachedView ? (cachedView.z || 0) * cacheScale - (this.offset3D.z || 0) : 0;
-                        const objectTransform = (record,scaleLocation) => {
+                        const objectTransform = (record,scaleLocation,lift=0) => {
                             const reference=record.sampleView || cachedView;
                             const ratios=reference?.axisScales || {x:1,y:1,z:1};
                             const scales=['x','y','z'].map(axis=>reference ? reference.scale/(ratios[axis] || 1)/this['scale'+axis.toUpperCase()+'3D'] : 1);
                             gl.uniform3fv(scaleLocation,scales);
-                            return reference ? [reference.x*scales[0]-this.offset3D.x,reference.y*scales[1]-this.offset3D.y,
-                                (reference.z || 0)*scales[2]-(this.offset3D.z || 0),1] : [0,0,0,1];
+                            return reference ? [reference.x*scales[0]-this.offset3D.x+lift,reference.y*scales[1]-this.offset3D.y+lift,
+                                (reference.z || 0)*scales[2]-(this.offset3D.z || 0)+lift,1] : [lift,lift,lift,1];
                         };
                         const lightDir = [eye.x, eye.y, eye.z];
+                        const transparentObjects=[];
+                        const {MESH,STROKE}=ArchSpatialAlphaModes;
+                        // Per-object drawing-order offsets (view units) shared with ArchSpatialView.
+                        const layers=this._sceneLayers3D=this.computeSceneLayers3D(viewH);
+                        const liftOf=entry=>layers.shift.get(entry) ?? layers.top;
+                        const queueTransparent=(record,color,kind,weight=0,lift=0)=>{
+                            const data=record.pickVertices,normals=record.pickNormals;
+                            if(!data?.length || kind===MESH && !normals)return false;
+                            const sample=record.sampleView||cachedView;
+                            const scale=sample?['x','y','z'].map(k=>sample.scale/(sample.axisScales?.[k]||1)):
+                                [this.scaleX3D,this.scaleY3D,this.scaleZ3D];
+                            const origin=sample||this.offset3D;
+                            // The transparency pass adds the layer offset on the GPU, so panning or zooming with
+                            // cached meshes does not change the uploaded data.
+                            const transform=[...scale,origin.x*scale[0],origin.y*scale[1],(origin.z||0)*scale[2]];
+                            transparentObjects.push({data,normals,stride:kind===MESH?3:record.pickStride||3,color,kind,weight,transform,layer:lift});
+                            return true;
+                        };
 
                         gl.useProgram(this.shaderProgram3D);
                         gl.uniformMatrix4fv(this.uniformLoc3D.mvp, false, mvp);
@@ -19324,13 +19717,15 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                 gl.useProgram(program);lastObjectProgram=program;
                             }
                         };
-                        const drawMesh = (mesh, idx) => {
-                            const entry = this.entries[idx];
+                        const drawMesh = (mesh, idx, entry=this.entries[idx]) => {
                             if (!entry || !entry.visible || this.webglMeshArchive?.hides(entry))
                                 return;
+                            const col=this.hsbToRgbaArray(entry.color.h,entry.color.s,entry.color.b,entry.color.a);
+                            const lift=liftOf(entry);
+                            if(col[3]<=0 || col[3]<1 && queueTransparent(mesh,col,MESH,0,lift))return;
 
                             objectProgram(this.shaderProgram3D);
-                            gl.uniform4fv(this.uniformLoc3D.cacheTransform,objectTransform(mesh,this.uniformLoc3D.cacheScale));
+                            gl.uniform4fv(this.uniformLoc3D.cacheTransform,objectTransform(mesh,this.uniformLoc3D.cacheScale,lift));
                             gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vbo);
                             gl.vertexAttribPointer(this.attribLoc3D.position, 3, gl.FLOAT, false, 0, 0);
                             gl.enableVertexAttribArray(this.attribLoc3D.position);
@@ -19339,10 +19734,10 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                             gl.vertexAttribPointer(this.attribLoc3D.normal, 3, gl.FLOAT, false, 0, 0);
                             gl.enableVertexAttribArray(this.attribLoc3D.normal);
 
-                            const col = this.hsbToRgbaArray(entry.color.h, entry.color.s, entry.color.b, entry.color.a);
                             gl.uniform4fv(this.uniformLoc3D.color, col);
-
+                            gl.depthMask(col[3]===1);
                             gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+                            gl.depthMask(true);
                         };
 
                         gl.uniform4f(this.uniformLoc3D.cacheTransform, 0, 0, 0, 1);
@@ -19355,12 +19750,15 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                             gl.vertexAttribPointer(this.attribLoc3D.normal, 3, gl.FLOAT, false, 24, 12);
                             gl.enableVertexAttribArray(this.attribLoc3D.normal);
 
+                            // X red, Y green, Z blue.
+                            const third = this.cache3D.axes.count / 3;
+                            const [xRange, yRange, zRange] = this.cache3D.axes.ranges || [[0, third], [third, third], [2 * third, third]];
                             gl.uniform4f(this.uniformLoc3D.color, 0.8, 0.1, 0.1, 1.0);
-                            gl.drawArrays(gl.TRIANGLES, 0, this.cache3D.axes.count / 3);
-                            gl.uniform4f(this.uniformLoc3D.color, 0.1, 0.1, 0.8, 1.0);
-                            gl.drawArrays(gl.TRIANGLES, this.cache3D.axes.count / 3, this.cache3D.axes.count / 3);
+                            gl.drawArrays(gl.TRIANGLES, ...xRange);
                             gl.uniform4f(this.uniformLoc3D.color, 0.1, 0.8, 0.1, 1.0);
-                            gl.drawArrays(gl.TRIANGLES, 2 * this.cache3D.axes.count / 3, this.cache3D.axes.count / 3);
+                            gl.drawArrays(gl.TRIANGLES, ...yRange);
+                            gl.uniform4f(this.uniformLoc3D.color, 0.1, 0.1, 0.8, 1.0);
+                            gl.drawArrays(gl.TRIANGLES, ...zRange);
                         }
 
                         gl.useProgram(this.shaderProgram3DLine);
@@ -19421,18 +19819,21 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                             gl.drawArrays(gl.LINES, 0, this.cache3D.ticks.count);
                         }
 
-                        const drawLine = (line, idx) => {
-                            const entry = this.entries[idx];
+                        const drawLine = (line, idx, entry=this.entries[idx]) => {
                             if (!entry || !entry.visible || this.webglMeshArchive?.hides(entry))
                                 return;
 
                             if (entry.thickness === 0) return;
                             const width = this.highPerformancePlottingEnabled ? 1 : (entry.thickness ?? 3);
+                            const col=this.hsbToRgbaArray(entry.color.h,entry.color.s,entry.color.b,entry.color.a);
+                            const lift=liftOf(entry);
+                            if(col[3]<=0 || col[3]<1 && queueTransparent(line,col,STROKE,width*dpr,lift))return;
+                            gl.depthMask(col[3]===1);
                             if (width !== 1 && !line.isThick && line.centers?.length) this.expand3DStroke(line);
                             if (width !== 1 && line.isThick) {
                                 objectProgram(this.shaderProgram3DThick);
                                 gl.uniformMatrix4fv(this.uniformLoc3D.thickMvp, false, mvp);
-                                gl.uniform4fv(this.uniformLoc3D.thickCacheTransform, objectTransform(line,this.uniformLoc3D.thickCacheScale));
+                                gl.uniform4fv(this.uniformLoc3D.thickCacheTransform, objectTransform(line,this.uniformLoc3D.thickCacheScale,lift));
                                 gl.uniform1f(this.uniformLoc3D.thickBounds, this.bounds3D);
                                 gl.uniform2f(this.uniformLoc3D.thickViewport, viewW, viewH);
                                 gl.uniform1f(this.uniformLoc3D.thickThickness, width * dpr);
@@ -19449,7 +19850,6 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                 gl.vertexAttribPointer(this.attribLoc3D.thickSide, 1, gl.FLOAT, false, stride, 24);
                                 gl.enableVertexAttribArray(this.attribLoc3D.thickSide);
 
-                                const col = this.hsbToRgbaArray(entry.color.h, entry.color.s, entry.color.b, entry.color.a);
                                 gl.uniform4fv(this.uniformLoc3D.thickColor, col);
 
                                 gl.drawArrays(gl.TRIANGLES, 0, line.count);
@@ -19457,7 +19857,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                             } else {
                                 objectProgram(this.shaderProgram3DLine);
                                 gl.uniformMatrix4fv(this.uniformLoc3D.lineMvp, false, mvp);
-                                gl.uniform4fv(this.uniformLoc3D.lineCacheTransform, objectTransform(line,this.uniformLoc3D.lineCacheScale));
+                                gl.uniform4fv(this.uniformLoc3D.lineCacheTransform, objectTransform(line,this.uniformLoc3D.lineCacheScale,lift));
                                 gl.uniform1f(this.uniformLoc3D.lineBounds, this.bounds3D);
 
                                 gl.bindBuffer(gl.ARRAY_BUFFER, line.vbo);
@@ -19465,11 +19865,11 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                 gl.vertexAttribPointer(this.attribLoc3D.linePos, 3, gl.FLOAT, false, line.isThick ? 84 : 0, 0);
                                 gl.enableVertexAttribArray(this.attribLoc3D.linePos);
 
-                                const col = this.hsbToRgbaArray(entry.color.h, entry.color.s, entry.color.b, entry.color.a);
                                 gl.uniform4fv(this.uniformLoc3D.lineColor, col);
 
                                 gl.drawArrays(gl.LINES, 0, line.isThick ? line.count / 3 : line.count);
                             }
+                            gl.depthMask(true);
                         };
 
                         if(this.orderedDrawingEnabled) {
@@ -19488,11 +19888,14 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                             for(const [index,line] of this.cache3D.lines)if(this.entries[index] && this.isSceneEntryVisible(this.entries[index]))drawLine(line,index);
                         }
 
+                        if (!fullCanvas) ArchKeyboardPreview.draw3D(drawMesh,drawLine);
                         this.webglMeshArchive?.draw(mvp);
+                        ArchSpatialView.draw(this,mvp,viewport,!fullCanvas,transparentObjects,lightDir);
                         this.axisCtx.clearRect(0, 0, this.axisCanvas.width, this.axisCanvas.height);
                         if (this.showAxes && this.showAxisNumbers) {
                             this.draw3DLabels(mvp, viewW, viewH, viewX, viewY);
                         }
+                        ArchSpatialView.labels(this,ArchSpatialUI.movementHint(this));
                     }
 
                     draw3DLabels(mvp, width, height, viewX, viewY) {
@@ -19729,6 +20132,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                     const definition = `point(${pointName},${poly.name},${k})`;
                                     try {
                                         const parsed = this.parseGeometryDefinition(definition, -1);
+                                        this.applyNewPlotTransparency(parsed);
                                         parsed.autoPolyeqVertex = true;
                                         this.entries.push(parsed);
                                         changed = true;
@@ -19737,10 +20141,11 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                             }
                         }
                         );
-                        return changed;
+                        return ArchSpatial.syncVertices(this) || changed;
                     }
 
                     removeDependentEntries(removedEntries) {
+                        ArchSpatial.rememberRemovedVertices(this,removedEntries);
                         const removedRegressionIds = new Set([...removedEntries].map(entry => entry.statisticsRegressionId).filter(Boolean));
                         if (removedRegressionIds.size) {
                             this.statistics.regressions = this.statistics.regressions.filter(regression => !removedRegressionIds.has(regression.id));
@@ -19757,6 +20162,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                             }
                         }
                         this.entries = this.entries.filter(entry => !removedEntries.has(entry));
+                        ArchSpatial.pruneFacePlanes(this);
                     }
 
                     _handleCascadingDelete(startIndex) {
@@ -19783,6 +20189,10 @@ const expressionFunc = new Function(...funcArgs,funcBody);
 
                     createNewProject() {
                         this._archiveDownload?.abort();
+                        this._archiveLoadTicket = (this._archiveLoadTicket || 0) + 1;
+                        this.cloudArchiveSerial = '';
+                        this.filename = 'Arch Graph 1';
+                        this.fileNameDisplay.textContent = this.filename;
                         if (this.isGlobalScriptRunning()) this.stopGlobalScript();
                         this.globalScript = '';
                         document.getElementById('global-script-input').value = '';
@@ -19824,6 +20234,35 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         this._auxiliary3DDirty = true;
                         this.clearPlotData();
                         this.requestDraw();
+                    }
+
+                    async updateNewProjectName() {
+                        const account = window.ArchAccount;
+                        if (archOfflineMode() || !account?.isLoggedIn()) return;
+                        const ticket = this._archiveLoadTicket, user = account.user;
+                        const isCurrent = () => ticket === this._archiveLoadTicket && this.filename === 'Arch Graph 1' &&
+                            account.isLoggedIn() && account.user === user;
+                        const controller = new AbortController();
+                        const timeout = setTimeout(() => controller.abort(), 5000);
+                        try {
+                            const response = await fetch(archCloudApi() + '?action=my_list', {cache: 'no-store', signal: controller.signal});
+                            const result = await response.json();
+                            if (!response.ok || !result?.success || !Array.isArray(result.files)) throw new Error('Invalid cloud list');
+                            if (!isCurrent()) return;
+                            const occupied = new Set();
+                            for (const file of result.files) {
+                                const match = /^Arch Graph ([1-9]\d*)$/.exec(String(file?.name ?? file?.title ?? '').trim());
+                                if (match) occupied.add(Number(match[1]));
+                            }
+                            let number = 1;
+                            while (occupied.has(number)) number++;
+                            this.filename = 'Arch Graph ' + number;
+                            this.fileNameDisplay.textContent = this.filename;
+                        } catch {
+                            if (isCurrent()) this.showTopPrompt('云存档列表暂不可用，已使用 Arch Graph 1', true);
+                        } finally {
+                            clearTimeout(timeout);
+                        }
                     }
 
                     restoreRenderPerformancePreferences(state={}) {
@@ -19943,7 +20382,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                             set,
                             ...extra
                         });
-                        const checkboxes = [['darkMode', '深色模式', 'dark-mode-toggle', 'isDarkModeActive'], ['smartColorInversion', '智能颜色反转', 'smart-color-inversion-toggle', 'smartColorInversionEnabled'], ['showCoordinateControls', '显示坐标系控制按钮', 'show-coordinate-controls-toggle', 'showCoordinateControls'], ['deleteConfirmation', '删除确认通知', 'delete-confirmation-toggle', 'deleteConfirmationEnabled'], ['overwriteConfirmation', '覆盖确认通知', 'overwrite-confirmation-toggle', 'overwriteConfirmationEnabled'], ['bigscreenMode', '大屏模式', 'bigscreen-mode-toggle', 'bigscreenMode'], ['geometryMeasurementDisplay', '显示几何测量', 'geometry-measurement-display-toggle', 'geometryMeasurementDisplayEnabled'], ['showPlaybackControls', '显示逐帧动画控制', 'show-playback-controls-toggle', 'showPlaybackControls'], ['overlayDrawing', '叠加绘制', 'overlay-drawing-toggle', 'overlayDrawingEnabled'], ['performanceMode', '性能模式', 'performance-mode-toggle', 'performanceModeEnabled'], ['showAxes', '显示坐标轴', 'show-axes-toggle', 'showAxes'], ['showAxisNumbers', '显示坐标数值', 'show-axis-numbers-toggle', 'showAxisNumbers'], ['showPointLabels', '显示点标签', 'show-point-labels-toggle', 'showPointLabels'], ['showHiddenMath', '显示隐藏数学对象', 'show-hidden-math-toggle', 'showHiddenMath'], ['showHiddenGeo', '显示隐藏几何对象', 'show-hidden-geo-toggle', 'showHiddenGeo'], ['smoothPanning', '平移惯性', 'smooth-panning-toggle', 'smoothPanningEnabled'], ['stylusMode', '手写笔模式', 'stylus-mode-toggle', 'stylusModeEnabled'], ['autoBreakpointDetection', '自动断点检测', 'auto-breakpoint-detection-toggle', 'autoBreakpointDetectionEnabled'], ['adaptivePlotting', '增强型断点判断', 'adaptive-plotting-toggle', 'adaptivePlottingEnabled'], ['adaptiveExtend', '自适应延伸', 'adaptive-extend-toggle', 'adaptiveExtendEnabled'], ['geometrySnap', '几何吸附', 'geometry-snap-toggle', 'geometrySnapEnabled'], ['continuousGeometry', '连续几何作图', 'continuous-geometry-toggle', 'continuousGeometryEnabled']];
+                        const checkboxes = [['darkMode', '深色模式', 'dark-mode-toggle', 'isDarkModeActive'], ['smartColorInversion', '智能颜色反转', 'smart-color-inversion-toggle', 'smartColorInversionEnabled'], ['deleteConfirmation', '删除确认通知', 'delete-confirmation-toggle', 'deleteConfirmationEnabled'], ['overwriteConfirmation', '覆盖确认通知', 'overwrite-confirmation-toggle', 'overwriteConfirmationEnabled'], ['bigscreenMode', '教室模式', 'bigscreen-mode-toggle', 'bigscreenMode'], ['geometryMeasurementDisplay', '显示几何测量', 'geometry-measurement-display-toggle', 'geometryMeasurementDisplayEnabled'], ['showPlaybackControls', '显示逐帧动画控制', 'show-playback-controls-toggle', 'showPlaybackControls'], ['overlayDrawing', '叠加绘制', 'overlay-drawing-toggle', 'overlayDrawingEnabled'], ['performanceMode', '性能模式', 'performance-mode-toggle', 'performanceModeEnabled'], ['showAxes', '显示坐标轴', 'show-axes-toggle', 'showAxes'], ['showAxisNumbers', '显示坐标数值', 'show-axis-numbers-toggle', 'showAxisNumbers'], ['showPointLabels', '显示点标签', 'show-point-labels-toggle', 'showPointLabels'], ['showHiddenMath', '显示隐藏数学对象', 'show-hidden-math-toggle', 'showHiddenMath'], ['showHiddenGeo', '显示隐藏几何对象', 'show-hidden-geo-toggle', 'showHiddenGeo'], ['smoothPanning', '平移惯性', 'smooth-panning-toggle', 'smoothPanningEnabled'], ['stylusMode', '手写笔模式', 'stylus-mode-toggle', 'stylusModeEnabled'], ['autoBreakpointDetection', '自动断点检测', 'auto-breakpoint-detection-toggle', 'autoBreakpointDetectionEnabled'], ['adaptivePlotting', '增强型断点判断', 'adaptive-plotting-toggle', 'adaptivePlottingEnabled'], ['adaptiveExtend', '自适应延伸', 'adaptive-extend-toggle', 'adaptiveExtendEnabled'], ['geometrySnap', '几何吸附', 'geometry-snap-toggle', 'geometrySnapEnabled'], ['continuousGeometry', '连续几何作图', 'continuous-geometry-toggle', 'continuousGeometryEnabled']];
                         const preserveScriptSettings = name => {
 
                             if (engine.originalSettingsBackup?.performanceMode !== undefined) {
@@ -19955,9 +20394,8 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         }
                         ;
                         for (const [name,label,id,property] of checkboxes) {
-                            define(name, label, 'boolean', () => name === 'smartColorInversion' ? !engine.is3DMode && !!engine[property] : !!engine[property], value => {
+                            define(name, label, 'boolean', () => !!engine[property], value => {
                                 boolean(value);
-                                if (name === 'smartColorInversion' && engine.is3DMode) fail('智能颜色反转仅在2D模式可用');
                                 const input = document.getElementById(id);
                                 if (!input)
                                     fail(`找不到设置控件: ${id}`);
@@ -19972,6 +20410,11 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                 controlId: id
                             });
                         }
+                        define('showFpsLabel', '显示 FPS 标签', 'boolean', () => engine.showFpsLabel, value => {
+                            const input = document.getElementById('show-fps-label-toggle');
+                            input.checked = boolean(value);
+                            input.dispatchEvent(new Event('change', {bubbles: true}));
+                        }, {controlId: 'show-fps-label-toggle'});
                         define('appAutoUpdate', 'App 自动更新', 'boolean', () => window.ArchApp.getAutoUpdate(), value => window.ArchApp.setAutoUpdate(boolean(value)), {
                             controlId: 'app-auto-update-toggle',
                             available: window.ArchApp.isApp()
@@ -20027,23 +20470,22 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                             engine.updateCoordLockUI();
                         }
                         );
-                        define('annotationEditing', '批注编辑', 'boolean', () => engine.canEditAnnotations(), value => {
-                            boolean(value);
-                            if (engine.isAnnotationEditingBlocked()) {
-                                engine.annotationEditingBackup = value;
-                            } else {
-                                engine.isAnnotationEditingEnabled = value;
-                                if (!value) {
-                                    engine.clearSelection();
-                                    engine.selectedAnnotationIndex = -1;
-                                }
-                            }
+                        define('annotationEditing', '批注编辑', 'boolean', () => engine.isOperationEditingEnabled() && !engine.isAnnotationEditingBlocked(), value => {
+                            const dim = engine.operationDimension();
+                            engine.setOperationMode(boolean(value) ? ArchOperationModes.defaults[dim] : ArchOperationModes.off[dim], dim);
                             engine.updateAnnotationEditingAvailability();
-                            engine.updateAnnotationEditMenu();
-                            engine.requestDraw();
                         }
                         );
-                        define('annotationEditingRequested', '批注编辑期望状态', 'boolean', () => engine.annotationEditingBackup ?? engine.isAnnotationEditingEnabled, value => registry.get('annotationEditing').set(value));
+                        define('annotationEditingRequested', '批注编辑期望状态', 'boolean', () => engine.isOperationEditingEnabled(), value => registry.get('annotationEditing').set(value));
+                        for (const dim of ['2d', '3d'])
+                            define(`operationMode${dim.toUpperCase()}`, `${dim === '3d' ? '三维' : '二维'}操作模式`, 'enum', () => engine.getOperationMode(dim), value => {
+                                choose(value, ArchOperationModes.list(dim).map(mode => mode.key));
+                                engine.setOperationMode(value, dim);
+                                engine.updateAnnotationEditingAvailability();
+                            }
+                            , {
+                                choices: ArchOperationModes.list(dim).map(mode => mode.key)
+                            });
                         define('viewMode', '软件视图模式', 'enum', () => engine.isPortraitMode || engine.bigscreenMode ? 'portrait' : 'landscape', value => {
                             choose(value, ['landscape', 'portrait', 'auto']);
                             engine.scriptViewMode = value === 'auto' ? null : value;
@@ -20160,7 +20602,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                             if (mode === undefined)
                                 return engine.currentUIMode;
                             choose(mode, sidebarModes);
-                            if (engine.is3DMode && ['geometry', 'statistics'].includes(mode))
+                            if (engine.is3DMode && mode === 'statistics')
                                 settings.set('dimension', '2d');
                             if (engine.currentUIMode === 'annotation')
                                 engine.exitAnnotationMode();
@@ -20352,7 +20794,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         const projection3D = () => {
                             const v = viewport().viewport
                               , c = engine.camera3D;
-                            const projection = engine.get3DProjectionMatrix(v.width / v.height);
+                            const projection = engine.get3DProjectionMatrix(v.width / v.height, 0.1);
                             const camera = Mat4.lookAt(Mat4.create(), {
                                 x: c.rho * Math.sin(c.phi) * Math.cos(c.theta),
                                 y: c.rho * Math.sin(c.phi) * Math.sin(c.theta),
@@ -20616,7 +21058,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                 if (typeof expression !== 'string' || !expression.trim())
                                     fail('表达式必须为非空字符串');
                                 const before = new Set(engine.entries);
-                                engine.addEntry(expression, {conflictAction:'overwrite'});
+                                engine.addEntry(expression, {conflictAction:'overwrite',automaticInput:true});
                                 return engine.entries.filter(e => !before.has(e)).map(describeObject);
                             }
                             ,
@@ -21091,16 +21533,16 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         const archProxy = {
                             ...this.createArchScriptExtensions(),
                             create: (expr) => {
-                                trackedSetTimeout( () => this.addEntry(expr, {conflictAction:'overwrite'}), 0);
+                                trackedSetTimeout( () => this.addEntry(expr, {conflictAction:'overwrite',automaticInput:true}), 0);
                             }
                             ,
                             createfunc: (expr, h, s, b, a, visible, thickness) => {
                                 trackedSetTimeout( () => {
                                     const beforeEntries = new Set(this.entries);
-                                    this.addEntry(expr, {conflictAction:'overwrite'});
+                                    this.addEntry(expr, {conflictAction:'overwrite',automaticInput:true});
 
                                     const setProps = (entry) => {
-                                        this.setStyleParameters(entry, {h: h ?? 0, s: s ?? 100, b: b ?? 85, a: a ?? 0});
+                                        this.setStyleParameters(entry, {h: h ?? 0, s: s ?? 100, b: b ?? 85, a: a ?? (this.is3DMode?50:0)});
                                         entry.visible = (visible === 1);
                                         this.setStyleParameter(entry, 'thickness', typeof thickness === 'string' || Number.isFinite(thickness) ? thickness : 3);
                                     }
@@ -21137,10 +21579,10 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                             creategeo: (expr, h, s, b, a, visible, thickness) => {
                                 trackedSetTimeout( () => {
                                     const beforeEntries = new Set(this.entries);
-                                    this.addEntry(expr, {conflictAction:'overwrite'});
+                                    this.addEntry(expr, {conflictAction:'overwrite',automaticInput:true});
 
                                     const setProps = (entry) => {
-                                        this.setStyleParameters(entry, {h: h ?? 0, s: s ?? 0, b: b ?? (this.isDarkModeActive ? 100 : 0), a: a ?? 0});
+                                        this.setStyleParameters(entry, {h: h ?? 0, s: s ?? 0, b: b ?? (this.isDarkModeActive ? 100 : 0), a: a ?? (this.is3DMode?50:0)});
                                         entry.visible = (visible === 1);
                                         this.setStyleParameter(entry, 'thickness', typeof thickness === 'string' || Number.isFinite(thickness) ? thickness : 3);
                                     }
@@ -21456,91 +21898,50 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         return expression.slice(0, 512).replace(/[\uD800-\uDBFF]$/, '') + '…';
                     }
 
-                    generateHighlightedText(entry, text = this.entryExpressionPreview(entry.expr || '')) {
+                    // Point definitions written by dragging or by the 3D tools carry long decimals (and float noise such as
+                    // 0.30000000000000004). The card shows their decimal numbers with 5 significant digits; the definition
+                    // itself, and the editor, keep the full values.
+                    pointCardExpression(entry) {
+                        if (entry?.type !== 'geometry' || typeof entry.expr !== 'string' || entry.expr.length > 512) return '';
+                        const point = entry.geometryType === 'point' || entry.spatialShape?.kind === 'point' ||
+                            (entry.spatial && ArchSpatial.cmd.specs.get(entry.spatial.op)?.output === 'P');
+                        const open = entry.expr.indexOf('(');
+                        if (!point || open < 0) return '';
+                        const rounded = entry.expr.slice(open).replace(/(^|[^\w.])(\d+\.\d*|\.\d+|\d+(?=[eE]))([eE][+-]?\d+)?(?![\w.])/g,
+                            (all, before, mantissa, exponent = '') => {
+                                const value = Number(mantissa + exponent);
+                                return Number.isFinite(value) ? before + String(Number(value.toPrecision(5))) : all;
+                            });
+                        return entry.expr.slice(0, open) + rounded;
+                    }
+
+                    generateHighlightedText(entry, text = this.entryExpressionPreview(entry.expr || ''), typeset = ArchMathDisplay.enabled('appearance')) {
                         if (!text)
                             return '';
 
-                        const C_RED = '#ff0000';
-                        const C_ORANGE = '#bf6f00';
-                        const C_BLUE = '#0099ff';
-                        const C_PURPLE = '#b300ff';
-                        const C_GRAY = '#8c8c8c';
-                        const C_GREEN = '#00bf39';
+                        const pointExpression = this.pointCardExpression(entry);
+                        if (pointExpression) text = pointExpression;
+                        const formula = typeset && ArchMathDisplay.entryHTML(entry,pointExpression || entry.expr);
+                        if (formula) return ArchMathDisplay.scrollHTML(formula);
+                        const regex = /[a-zA-Z_][\w]*|[0-9]+(?:\.[0-9]+)?|[=<>]=?|!=|[\s\S]/g;
+                        return text.replace(regex,(token,offset) => {
+                            const next = /^[xyz]$/i.test(token) && /^\s*=/.test(text.slice(offset+token.length)) ? '=' : '';
+                            const ink = ArchMathDisplay.tokenInk(this,entry,token,next);
+                            const safe = this.escapeHtml(token);
+                            return ink === 'base' ? safe : '<span style="color:#'+ink+'">'+safe+'</span>';
+                        });
+                    }
 
-                        const isParametric = ['parametric', 'parametric3d', 'parametricSurface'].includes(entry.plotType);
-                        const isImplicit = ['implicit', 'implicit3d'].includes(entry.plotType);
+                        variablePlayIcon(playing) {
+                        return playing ? this.getEntryIconUrl(6, 'data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHdpZHRoPSI3LjU4OTY5IiBoZWlnaHQ9IjkuNzc0MDIiIHZpZXdCb3g9IjAsMCw3LjU4OTY5LDkuNzc0MDIiPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0yMzYuMjA1MTYsLTE3NS4xMTI5OSkiPjxnIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzAwMDAwMCIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLW1pdGVybGltaXQ9IjEwIj48Zz48cGF0aCBkPSJNMjM3LjQ1NTE2LDE3Ni4zNjI5OWwwLjAyMDM1LDcuMTY2MjgiLz48cGF0aCBkPSJNMjQyLjU0NDg0LDE4My42MzcwMWwtMC4wMjAzNiwtNy4xNjYyNiIvPjwvZz48L2c+PC9nPjwvc3ZnPjwhLS1yb3RhdGlvbkNlbnRlcjozLjc5NDg0NDk5OTk5OTk4MTo0Ljg4NzAxMDAwMDAwMDAwNC0tPg==') : this.getEntryIconUrl(7, 'data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHdpZHRoPSI3LjU2MDYzIiBoZWlnaHQ9IjEwLjAzNzIiIHZpZXdCb3g9IjAsMCw3LjU2MDYzLDEwLjAzNzIiPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0yMzYuMzAwNzEsLTE3NC45ODE0KSI+PGcgc3Ryb2tlLW1pdGVybGltaXQ9IjEwIj48Zz48cGF0aCBkPSJNMjM3LjgwMDczLDE4Mi45NDQxNHYtNi4xNzU1MSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yMzcuOTQ0MzIsMTc2LjQ4MTRsNC40MTcwMiwzLjkyNjI0IiBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTI0MS45NjU1OSwxODAuNjQ2MjZsLTQuMTY0ODgsMi44NzIzNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yMzcuNjM4NjcsMTc5Ljg5NzE2YzAsLTEuMDQ0OTcgMC44NDcxMiwtMS44OTIxMSAxLjg5MjExLC0xLjg5MjExYzEuMDQ0OTcsMCAxLjg5MjExLDAuODQ3MTIgMS44OTIxMSwxLjg5MjExYzAsMS4wNDQ5NyAtMC44NDcxMiwxLjg5MjExIC0xLjg5MjExLDEuODkyMTFjLTEuMDQ0OTcsMCAtMS44OTIxMSwtMC44NDcxMiAtMS44OTIxMSwtMS44OTIxMXoiIGZpbGw9IiMwMDAwMDAiIHN0cm9rZT0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIwIiBzdHJva2UtbGluZWNhcD0iYnV0dCIvPjwvZz48L2c+PC9nPjwvc3ZnPjwhLS1yb3RhdGlvbkNlbnRlcjozLjY5OTI5NDk5OTk5OTk3ODo1LjAxODYwMDAwMDAwMDAyMS0tPg==');
+                    }
 
-                        const regex = /([a-zA-Z_][\w]*)|([0-9]+(?:\.[0-9]+)?)|([=<>]=?|!=)|([+\-*/^(),])|(\s+)|(.)/g;
-
-                        let html = '';
-                        let match;
-
-                        while ((match = regex.exec(text)) !== null) {
-                            const fullMatch = match[0];
-                            const identifier = match[1];
-                            const number = match[2];
-                            const relation = match[3];
-                            const punctuation = match[4];
-                            const whitespace = match[5];
-
-                            if (whitespace) {
-                                html += whitespace;
-                                continue;
-                            }
-
-                            let color = '';
-
-                            if (relation) {
-
-                                if (entry.type === 'function' && (isParametric || isImplicit)) {
-                                    color = C_RED;
-                                } else {
-                                    color = C_GRAY;
-                                }
-                            } else if (punctuation) {
-                                color = C_GRAY;
-                            } else if (identifier) {
-                                const lowerId = identifier.toLowerCase();
-
-                                const isParametricHeader = isParametric && ['x', 'y', 'z'].includes(lowerId)
-                                    && /^\s*=/.test(text.slice(regex.lastIndex));
-
-                                if (entry.type === 'geometry') {
-                                    if (lowerId === entry.geometryType.toLowerCase()) {
-                                        color = C_BLUE;
-                                    } else if (lowerId === entry.name?.toLowerCase()) {
-                                        color = C_GREEN;
-                                    } else if (entry.objectDependencies && entry.objectDependencies.map(d => d.toLowerCase()).includes(lowerId)) {
-                                        color = C_GREEN;
-                                    } else if (this.calcJSUtils.calc1.includes(lowerId) || this.builtinFuncNames.includes(lowerId)) {
-                                        color = C_PURPLE;
-                                    } else {
-                                        color = C_ORANGE;
-                                    }
-                                } else {
-                                    if (isParametricHeader) {
-                                        color = C_RED;
-                                    } else if (this.calcJSUtils.calc1.includes(lowerId) || this.builtinFuncNames.includes(lowerId)) {
-                                        color = C_PURPLE;
-                                    } else if (this.calcJSUtils.calc3.includes(lowerId) || this.calcJSUtils.advancedCustomFunctionNames.includes(lowerId) || (entry.type.includes('function_definition') && identifier === entry.name)) {
-                                        color = C_BLUE;
-                                    } else {
-                                        color = C_ORANGE;
-                                    }
-                                }
-                            } else if (number) {
-                                color = '';
-                            } else {
-                                color = '';
-                            }
-
-                            if (color) {
-                                html += `<span style="color:${color}">${this.escapeHtml(fullMatch)}</span>`;
-                            } else {
-                                html += this.escapeHtml(fullMatch);
-                            }
-                        }
-                        return html;
+                    // The show/hide button shows its action: a struck-through eye (hide) while the object is shown, an open
+                    // eye (show) while it is hidden.
+                    visibilityIconUrl(visible) {
+                        return !visible
+                            ? this.getEntryIconUrl(30, 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBkPSJNMi4yIDEyQzQuNSA3LjcgOCA1LjQgMTIgNS40UzE5LjUgNy43IDIxLjggMTJDMTkuNSAxNi4zIDE2IDE4LjYgMTIgMTguNlM0LjUgMTYuMyAyLjIgMTJaIiBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAiIHN0cm9rZS13aWR0aD0iMi41IiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMy4zIiBmaWxsPSIjMDAwIi8+PC9zdmc+')
+                            : this.getEntryIconUrl(31, 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0Ij48ZGVmcz48bWFzayBpZD0iY3V0Ij48cmVjdCB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIGZpbGw9IiNmZmYiLz48cGF0aCBkPSJNMy41IDMuNUwyMC41IDIwLjUiIHN0cm9rZT0iIzAwMCIgc3Ryb2tlLXdpZHRoPSI2LjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjwvbWFzaz48L2RlZnM+PGcgbWFzaz0idXJsKCNjdXQpIj48cGF0aCBkPSJNMi4yIDEyQzQuNSA3LjcgOCA1LjQgMTIgNS40UzE5LjUgNy43IDIxLjggMTJDMTkuNSAxNi4zIDE2IDE4LjYgMTIgMTguNlM0LjUgMTYuMyAyLjIgMTJaIiBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAiIHN0cm9rZS13aWR0aD0iMi41IiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMy4zIiBmaWxsPSIjMDAwIi8+PC9nPjxwYXRoIGQ9Ik0zLjUgMy41TDIwLjUgMjAuNSIgc3Ryb2tlPSIjMDAwIiBzdHJva2Utd2lkdGg9IjIuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9zdmc+');
                     }
 
                     getEntryIconUrl(id, dataUrl) {
@@ -21565,12 +21966,16 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                             return this._entryVirtual;
                         const content = document.createElement('div');
                         content.className = 'entry-virtual-content';
-                        this.entryList.replaceChildren(content);
+                        const quick=document.createElement('div');quick.className='plot-quick-input';
+                        quick.innerHTML='<button type="button" class="plot-input-plus" aria-label="更多输入方式" aria-controls="plot-input-menu" aria-expanded="false">+</button><button type="button" class="plot-input-line" aria-label="输入表达式">输入……</button>';
+                        this.entryList.replaceChildren(content,quick);
                         const state = this._entryVirtual = {
                             content,
+                            quick,
                             rows: [],
                             byEntry: new Map(),
                             mounted: new Set(),
+                            playbackRows: new Set(),
                             index: new EntryHeightIndex(),
                             sourceEntries: [],
                             width: 0,
@@ -21597,6 +22002,10 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                 }
                             }
                             this.finishEntryCardAnimation(false);
+                            if (!state.scrolling) {
+                                state.scrollMathFirst = state.visibleFirst;
+                                state.scrollMathLast = state.visibleLast;
+                            }
                             state.scrolling = true;
                             clearTimeout(state.scrollTimer);
                             state.scrollTimer = setTimeout( () => this.finishEntrySidebarScroll(), 140);
@@ -21640,13 +22049,16 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         }
                         );
                         state.layoutObserver.observe(this.entryList);
-                        state.rowObserver = new ResizeObserver( () => {
-                            if (state.resizing || state.scrolling || state.rendering || state.cardAnimation || state.rowFrame)
+                        state.cardHeights=new WeakMap();
+                        state.rowObserver = new ResizeObserver(records => {
+                            if (state.resizing || state.rendering || state.cardAnimation || state.rowFrame)
                                 return;
+                            // New mounts were already measured before paint. Only schedule
+                            // a follow-up for an actual change (fonts, images, scroll indicator).
+                            if (records.every(record=>Math.abs(record.borderBoxSize?.[0]?.blockSize-state.cardHeights.get(record.target))<.25)) return;
                             state.rowFrame = requestAnimationFrame( () => {
                                 state.rowFrame = null;
-                                if (!state.resizing && !state.scrolling)
-                                    this.measureMountedEntryRows();
+                                if (!state.resizing && this.measureMountedEntryRows()) this.renderEntryViewport(false);
                             }
                             );
                         }
@@ -21770,7 +22182,8 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                     }
 
                     entryMatchesSidebarFilter(entry) {
-                        return this.categoryFilterMode === 1 ? ['variable', 'constant'].includes(entry.type) : this.categoryFilterMode === 2 ? entry.type === 'function' : this.categoryFilterMode === 3 ? entry.type === 'geometry' : true;
+                        // Category 1 holds the definitions: variables, constants and custom function definitions.
+                        return this.categoryFilterMode === 1 ? ['variable', 'constant', 'custom_function_definition', 'advanced_custom_function_definition'].includes(entry.type) : this.categoryFilterMode === 2 ? entry.type === 'function' : this.categoryFilterMode === 3 ? entry.type === 'geometry' : true;
                     }
 
                     captureEntrySidebarAnchor() {
@@ -21784,13 +22197,15 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         const slot = state.index.at(offset);
                         return {
                             top: this.entryList.scrollTop <= 0,
+                            bottom: this.entryList.scrollTop > 0 && this.entryList.scrollTop >= this.entryList.scrollHeight - this.entryList.clientHeight - 1,
                             entry: state.rows[slot].entry,
                             slot,
-                            inset: offset - state.index.prefix(slot)
+                            inset: this.entryList.scrollTop - padding - state.index.prefix(slot)
                         };
                     }
 
                     resetEntrySidebarScroll() {
+                        this.plotSidebar?.leave();
                         const state = this._entryVirtual;
                         this.finishEntryCardAnimation(false);
                         if (state) {
@@ -21820,29 +22235,84 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                             }
                             return;
                         }
+                        if (anchor.bottom) {
+                            if (state.tail) {
+                                state.tail = 0;
+                                this.positionEntryRows();
+                            }
+                            const target = this.entryList.scrollHeight - this.entryList.clientHeight;
+                            if (Math.abs(this.entryList.scrollTop - target) > .5) {
+                                this.entryList.scrollTop = target;
+                                state.restoredScrollTop = this.entryList.scrollTop;
+                            }
+                            return;
+                        }
                         const row = state.byEntry.get(anchor.entry) || state.rows[Math.min(anchor.slot, state.rows.length - 1)];
                         if (!row)
                             return;
                         const style = getComputedStyle(this.entryList);
                         const padding = parseFloat(style.paddingTop);
-                        const target = padding + state.index.prefix(row.slot) + Math.min(Math.max(0, anchor.inset), Math.max(0, row.height - 1));
+                        const target = padding + state.index.prefix(row.slot) + Math.min(Math.max(row.slot===0 ? -padding : 0, anchor.inset), Math.max(0, row.height - 1));
 
-                        state.tail = Math.max(0, target + this.entryList.clientHeight - padding - parseFloat(style.paddingBottom) - state.index.prefix(state.rows.length));
-                        this.positionEntryRows();
-                        this.entryList.scrollTop = target;
-                        state.restoredScrollTop = this.entryList.scrollTop;
+                        const tail = Math.max(0, target + this.entryList.clientHeight - padding - parseFloat(style.paddingBottom) - state.index.prefix(state.rows.length) - state.quick.offsetHeight);
+                        if (state.tail!==tail) {
+                            state.tail=tail;
+                            this.positionEntryRows();
+                        }
+                        if (Math.abs(this.entryList.scrollTop-target)>.5) {
+                            this.entryList.scrollTop = target;
+                            state.restoredScrollTop = this.entryList.scrollTop;
+                        }
+                    }
+
+                    canTypesetSidebarRow(row) {
+                        if (!row.entry || row.entry.type === 'text' || this.sidebarMathPaused || !ArchMathDisplay.enabled('appearance'))
+                            return false;
+                        const state = this._entryVirtual;
+                        return !state.scrolling || !window.ArchApp?.getCompatibilityMode() ||
+                            (row.slot >= state.scrollMathFirst && row.slot <= state.scrollMathLast);
+                    }
+
+                    syncSidebarMathPlayback(scriptRunning = this.sidebarMathScriptRunning) {
+                        this.sidebarMathScriptRunning = scriptRunning;
+                        const paused = !!window.ArchApp?.getCompatibilityMode() && !!(this.sidebarVariablePlaying || scriptRunning);
+                        if (paused === !!this.sidebarMathPaused) return;
+                        this.sidebarMathPaused = paused;
+                        if (ArchMathDisplay.enabled('appearance')) this.renderEntryViewport();
                     }
 
                     snapshotEntryRow(row, fresh=false) {
-                        if (row.html === undefined || fresh) {
+                        const typeset = this.canTypesetSidebarRow(row);
+                        if (row.html === undefined || fresh || typeset !== row.typesetMath) {
                             this._entryVirtual.contentBuilds++;
-                            row.html = row.entry ? this.createEntryCardHTML(row.entry, row.index) : this.createPlaybackCardHTML();
+                            row.typesetMath = typeset;
+                            row.html = row.entry ? this.createEntryCardHTML(row.entry, row.index, true, typeset) : this.createPlaybackCardHTML();
                             row.source = row.entry?.expr;
                         }
                         return row.html;
                     }
 
-                    measureEntryRows(rows, width) {
+                    materializeEntryFormula(row, wrapper) {
+                        const placeholder = wrapper.querySelector('.arch-formula-placeholder');
+                        if (placeholder && row.typesetMath) placeholder.outerHTML = row.entry.isEditableIndependent
+                            ? ArchMathDisplay.scrollHTML(ArchMathDisplay.scalarName(row.entry)) : this.generateHighlightedText(row.entry);
+                    }
+
+                    hasMeasuredEntryLayout(row,width) {
+                        const m=row.measuredLayout;
+                        return m && row.html!==undefined && row.typesetMath===this.canTypesetSidebarRow(row) &&
+                            m.width===width && m.html===row.html && m.source===row.entry?.expr &&
+                            m.original===row.entry?.originalExprWithPoints && m.registry===this._entryVirtual.inkRegistry &&
+                            m.last===(row.slot===this._entryVirtual.rows.length-1);
+                    }
+
+                    rememberEntryLayout(row,width) {
+                        row.measuredLayout={width,html:row.html,source:row.entry?.expr,original:row.entry?.originalExprWithPoints,
+                            registry:this._entryVirtual.inkRegistry,last:row.slot===this._entryVirtual.rows.length-1};
+                    }
+
+                    measureEntryRows(rows, width, exact=false) {
+                        rows=rows.filter(row=>!this.hasMeasuredEntryLayout(row,width));
                         if (!rows.length)
                             return;
                         const state = this._entryVirtual;
@@ -21856,10 +22326,24 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                             for (let start = 0; start < rows.length; start += 96) {
                                 const batch = rows.slice(start, start + 96);
                                 host.innerHTML = batch.map(row => `<div class="entry-virtual-row${row.slot === state.rows.length - 1 ? ' entry-virtual-last' : ''}">${this.snapshotEntryRow(row).replace(/\bid="/g, 'data-measure-id="')}</div>`).join('');
+                                if (exact) {
+                                    [...host.children].forEach((wrapper,i)=>this.materializeEntryFormula(batch[i],wrapper));
+                                    // The measurement host intentionally does not attach interactive
+                                    // scroll controls. Account for exactly the indicators a live card gets.
+                                    const overflow=[...host.querySelectorAll('arch-math-scroll > .arch-formula')]
+                                        .filter(strip=>strip.clientWidth && strip.scrollWidth>strip.clientWidth+1);
+                                    for (const strip of overflow) {
+                                        const indicator=document.createElement('span');
+                                        indicator.className='math-scroll-track';
+                                        strip.after(indicator);
+                                    }
+                                }
                                 [...host.children].forEach( (wrapper, i) => {
                                     const card = wrapper.firstElementChild;
                                     batch[i].height = Math.max(1, card.getBoundingClientRect().height + parseFloat(getComputedStyle(card).marginBottom));
                                     batch[i].borderBottom = parseFloat(getComputedStyle(card).borderBottomWidth);
+                                    if (exact) this.rememberEntryLayout(batch[i],width);
+                                    else batch[i].measuredLayout=null;
                                     state.measuredRows++;
                                 }
                                 );
@@ -21886,7 +22370,8 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         this.activeSliders = this.activeSliders.filter(slider => !sliders.has(slider));
                         this.entrySegmentedControls = (this.entrySegmentedControls || []).filter(item => !controls.has(item));
                         row.element.remove();
-                        row.element = null;
+                        state.playbackRows.delete(row);
+                        row.element = row.scalarUI = null;
                         row.sliders = [];
                         row.controls = [];
                         state.mounted.delete(row);
@@ -21896,9 +22381,21 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         const state = this._entryVirtual;
                         const wrapper = document.createElement('div');
                         wrapper.className = 'entry-virtual-row';
-                        row.renderedHTML = this.snapshotEntryRow(row);
+                        row.renderedHTML = this.snapshotEntryRow(row, ['variable','constant'].includes(row.entry?.type));
+                        row.renderedSource = row.entry?.expr;
+                        row.renderedMath = row.typesetMath;
+                        row.inkRegistry = state.inkRegistry;
                         wrapper.innerHTML = row.renderedHTML;
+                        this.materializeEntryFormula(row,wrapper);
                         row.element = wrapper;
+                        if (row.entry?.type === 'variable' || row.entry?.type === 'constant') {
+                            const value=wrapper.querySelector('.entry-value');
+                            row.scalarUI={
+                                value,text:value?.firstChild,slider:wrapper.querySelector('.variable-slider-wrapper .custom-slider-container'),
+                                icon:wrapper.querySelector('.play-toggle-btn img'),playing:row.entry.playState===1
+                            };
+                            state.playbackRows.add(row);
+                        } else if (row.entry?.pointOnObject) state.playbackRows.add(row);
                         state.content.appendChild(wrapper);
                         state.mounted.add(row);
                         const sliderStart = this.activeSliders.length;
@@ -21910,6 +22407,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         row.visuals = null;
                         row.sliders = this.activeSliders.slice(sliderStart);
                         row.controls = this.entrySegmentedControls.slice(controlStart);
+                        this.plotSidebar?.mount(row);
                         state.rowObserver.observe(wrapper.firstElementChild);
                     }
 
@@ -21925,13 +22423,18 @@ const expressionFunc = new Function(...funcArgs,funcBody);
 
                     measureMountedEntryRows() {
                         const state = this._entryVirtual;
-                        if (!state || state.resizing || state.cardAnimation || this.currentUIMode !== 'plot')
+                        if (!state || state.resizing || state.cardAnimation?.animations.length || this.currentUIMode !== 'plot')
                             return false;
                         const anchor = this.captureEntrySidebarAnchor();
                         let changed = false;
                         for (const row of state.mounted) {
+                            if (state.cardAnimation?.retained.has(row)) continue; // still displaying its expanded DOM
                             const card = row.element.firstElementChild;
-                            const height = card.getBoundingClientRect().height + parseFloat(getComputedStyle(card).marginBottom);
+                            const cardHeight=card.getBoundingClientRect().height;
+                            state.cardHeights.set(card,cardHeight);
+                            const height=cardHeight+parseFloat(getComputedStyle(card).marginBottom);
+                            if (height>0 && row.renderedHTML===row.html && !this.hasMeasuredEntryLayout(row,state.width))
+                                this.rememberEntryLayout(row,state.width);
                             if (height > 0 && Math.abs(height - row.height) > 0.25) {
                                 row.height = height;
                                 state.index.set(row.slot, height);
@@ -21946,7 +22449,52 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         return changed;
                     }
 
+                    preloadParametricRows(first,last) {
+                        const state=this._entryVirtual;
+                        state.preloadFirst=first;
+                        state.preloadLast=last;
+                        const canPreload=()=>this.currentUIMode==='plot' && !this.sidebarMathPaused && ArchMathDisplay.enabled('appearance') &&
+                            !state.pendingIndex && !state.pendingStructure && !state.scrolling && !state.resizing &&
+                            !state.cardAnimation && !this.globalPlayState && !document.hidden;
+                        if (state.preloadPending || !canPreload()) return;
+                        const next=()=>{
+                            // Bound the working set on either side of the live virtual window.
+                            for (let distance=1; distance<=6; distance++) {
+                                for (const slot of [state.preloadLast+distance,state.preloadFirst-distance]) {
+                                    const row=state.rows[slot];
+                                    if (row && !row.element && ['parametric','parametric3d','parametricSurface'].includes(row.entry?.plotType) &&
+                                        !this.hasMeasuredEntryLayout(row,state.width)) return row;
+                                }
+                            }
+                        };
+                        if (!next()) return;
+                        state.preloadPending=true;
+                        const run=deadline=>{
+                            state.preloadPending=false;
+                            if(this.deferCanvasSidebar('viewport'))return;
+                            if (!canPreload()) return;
+                            if (deadline && deadline.timeRemaining()<5) {
+                                this.preloadParametricRows(state.preloadFirst,state.preloadLast);
+                                return;
+                            }
+                            const row=next();
+                            if (!row) return;
+                            const anchor=this.captureEntrySidebarAnchor(), previous=row.height;
+                            this.measureEntryRows([row],state.width,true);
+                            if (Math.abs(row.height-previous)>.25) {
+                                state.index.set(row.slot,row.height);
+                                this.positionEntryRows();
+                                this.restoreEntrySidebarAnchor(anchor);
+                                this.updateFunctionSidebarScrollbar();
+                            }
+                            this.preloadParametricRows(state.preloadFirst,state.preloadLast);
+                        };
+                        if (window.requestIdleCallback) window.requestIdleCallback(run);
+                        else setTimeout(run,32);
+                    }
+
                     renderEntryViewport(refresh=false) {
+                        if(this.deferCanvasSidebar(refresh?'list':'viewport'))return;
                         const state = this._entryVirtual;
                         if (!state || state.resizing || state.rendering || this.currentUIMode !== 'plot' || !this.entryList.clientHeight)
                             return;
@@ -21954,9 +22502,13 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         try {
                             const padding = parseFloat(getComputedStyle(this.entryList).paddingTop);
                             const start = Math.max(0, this.entryList.scrollTop - padding);
+                            const bottom=start+this.entryList.clientHeight;
+                            state.visibleFirst=state.index.at(start);
+                            state.visibleLast=state.index.at(bottom);
                             const first = state.index.at(Math.max(0, start - 80));
-                            const last = state.index.at(start + this.entryList.clientHeight + 80);
-                            const wanted = new Set(state.rows.slice(first, last + 1));
+                            const last = state.index.at(bottom + 80);
+                            if (refresh) state.inkRegistry = JSON.stringify([this.calcJSUtils.calc3,this.calcJSUtils.advancedCustomFunctionNames]) + state.valueNamesKey;
+                        const wanted = new Set(state.rows.slice(first, last + 1));
 
                             if (state.cardAnimation)
                                 for (const row of state.cardAnimation.before.keys())
@@ -21965,10 +22517,14 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                 if (!wanted.has(row) && !row.sliders?.some(slider => slider.isDragging))
                                     this.unmountEntryRow(row);
                             }
+                            let mountedNew=false;
                             for (const row of wanted) {
-                                if (refresh && !state.cardAnimation?.retained.has(row) && !row.sliders?.some(slider => slider.isDragging)) {
-                                    this.snapshotEntryRow(row, true);
-                                    if (row.element && row.renderedHTML !== row.html) {
+                                const refreshCard = refresh === true || refresh?.has?.(row.entry);
+                                const mathChanged = row.element && row.renderedMath !== this.canTypesetSidebarRow(row);
+                                if ((refreshCard || mathChanged) && !state.cardAnimation?.retained.has(row) && !row.sliders?.some(slider => slider.isDragging)) {
+                                    this.snapshotEntryRow(row, refreshCard);
+                                    if (row.element && (row.renderedMath !== row.typesetMath || row.renderedHTML !== row.html ||
+                                        row.renderedSource !== row.source || row.inkRegistry !== state.inkRegistry)) {
                                         row.visuals = new Map();
                                         for (const {entry, kind, control} of row.controls || []) {
                                             if (!row.visuals.has(entry))
@@ -21978,13 +22534,16 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                         this.unmountEntryRow(row);
                                     }
                                 }
-                                if (!row.element)
+                                if (!row.element) {
                                     this.mountEntryRow(row);
+                                    mountedNew=true;
+                                }
                             }
                             this.positionEntryRows();
                             if (refresh)
                                 this.updateEntryVariableValuesDisplay();
-                            const changed = !state.scrolling && this.measureMountedEntryRows();
+                            const changed = (mountedNew || !state.scrolling) && this.measureMountedEntryRows();
+                            this.preloadParametricRows(first,last);
                             this.updateFunctionSidebarScrollbar();
                             if (changed && !state.rangeFrame)
                                 state.rangeFrame = requestAnimationFrame( () => {
@@ -21995,6 +22554,34 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         } finally {
                             state.rendering = false;
                         }
+                    }
+
+                    canvasSidebarPaused() {
+                        if(this.userImmersiveGlowLevel!==0 || this.globalPlayState===1 || this.isFramePlaying)return false;
+                        const moving=this.isPanning || this.dragging || this.draggingPoint || this.selectionState?.isMoving ||
+                            this.touchState?.pinching || this.touchState?.panning || this.isSmoothPanningActive ||
+                            this.isZooming || this.isSmoothZoomingActive || this.isDragging3D || this.isZooming3D ||
+                            this.zHeightSlider?.isDragging || (this.is3DMode && ArchSpatialUI.dragging(this));
+                        return !!moving && !this.isGlobalScriptRunning();
+                    }
+
+                    deferCanvasSidebar(work) {
+                        if(!this.canvasSidebarPaused())return false;
+                        if(this._canvasSidebarWork){this._canvasSidebarWork.add(work);return true;}
+                        const pending=this._canvasSidebarWork=new Set([work]);
+                        const flush=()=>{
+                            if(this.canvasSidebarPaused()){requestAnimationFrame(flush);return;}
+                            this._canvasSidebarWork=null;
+                            if(pending.has('list'))this.updateEntryList();
+                            else {
+                                if(pending.has('viewport'))this.renderEntryViewport(false);
+                                if(pending.has('values'))this.updateEntryVariableValuesDisplay();
+                            }
+                            if(pending.has('statistics'))this.updateStatisticsValues();
+                            if(pending.has('measurement')&&!pending.has('list'))this.updateGeometryMeasurementDisplay();
+                        };
+                        requestAnimationFrame(flush);
+                        return true;
                     }
 
                     updateEntryList(options={}) {
@@ -22013,6 +22600,9 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         }
                         for (const entry of options.rows || [])
                             state.dirty.add(entry);
+                        if(this.deferCanvasSidebar('list'))return;
+                        this._canvasSidebarWork?.delete('list');
+                        this.refreshOpenKeyboardLayout?.();
                         if (state.scrolling || state.resizing || this.isResizingSidebar || this.isResizingSidebarTouch)
                             return;
                         if (this.currentUIMode !== 'plot' || !this.entryList.clientWidth) {
@@ -22033,6 +22623,8 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         let added = [];
                         const formerLast = state.rows[state.rows.length - 1];
                         if (structure) {
+                            // Only a changed symbol name can alter the grouping of an unchanged formula.
+                            state.valueNamesKey = JSON.stringify(this.entries.filter(e=>e.type==='variable' || e.type==='constant').map(e=>e.key || e.name));
                             const append = state.filter === this.categoryFilterMode && state.playback === this.showPlaybackControls && state.sourceEntries.length <= this.entries.length && state.sourceEntries.every( (entry, i) => entry === this.entries[i]);
                             if (append) {
                                 for (let index = state.sourceEntries.length; index < this.entries.length; index++) {
@@ -22072,7 +22664,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                         entry,
                                         height: 1
                                     };
-                                    if (row.index !== index)
+                                    if (row.index !== index || state.playback!==this.showPlaybackControls && entry.expanded)
                                         row.html = undefined;
                                     row.index = index;
                                     row.slot = state.rows.length;
@@ -22081,6 +22673,14 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                 }
                                 );
                                 state.pendingIndex = true;
+                            }
+                            if ((!append || state.pendingStructure || added.some(row=>Number.isSafeInteger(row.entry?.sidebarOrder))) &&
+                                state.rows.some(row=>Number.isSafeInteger(row.entry?.sidebarOrder))) {
+                                state.rows.sort((a,b)=>ArchPlotSidebar.rank(a.entry)-ArchPlotSidebar.rank(b.entry));
+                                state.rows.forEach((row,slot)=>{
+                                    if(row.slot!==slot) state.pendingIndex=true;
+                                    row.slot=slot;
+                                });
                             }
                             state.array = this.entries;
                             state.sourceEntries = this.entries.slice();
@@ -22122,7 +22722,11 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                 formerLast.borderBottom = 0;
                                 state.index.set(formerLast.slot, formerLast.height);
                             }
-                            this.measureEntryRows([...new Set([...added, ...dirty])], width);
+                            const toMeasure=[...new Set([...added,...dirty])];
+                            if (animation) {
+                                this.measureEntryRows(toMeasure.filter(row=>animation.before.has(row)),width,true);
+                                this.measureEntryRows(toMeasure.filter(row=>!animation.before.has(row)),width);
+                            } else this.measureEntryRows(toMeasure,width);
                             for (const row of dirty)
                                 if (row.slot < state.index.length)
                                     state.index.set(row.slot, row.height);
@@ -22133,6 +22737,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         state.dimension = this.is3DMode;
                         state.colorMode = this.globalColorMode;
                         state.paddingTop = parseFloat(getComputedStyle(this.entryList).paddingTop);
+                        const refreshRows = options.onlyRows && !structure && !state.pendingIndex ? new Set(options.rows) : true;
                         state.pendingIndex = false;
                         state.pendingStructure = false;
                         state.pendingRefresh = false;
@@ -22142,7 +22747,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         this.positionEntryRows();
                         this.restoreEntrySidebarAnchor(anchor);
                         state.pendingScrollReset = false;
-                        this.renderEntryViewport(true);
+                        this.renderEntryViewport(refreshRows);
                         this.playEntryCardAnimation(animation);
                         this.updateGeometryMeasurementDisplay();
                     }
@@ -22155,7 +22760,10 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         if (!state.scrolling)
                             return;
                         state.scrolling = false;
-                        this.updateEntryList();
+                        if (this.globalPlayState === 1 && !state.pendingRefresh && !state.pendingIndex) {
+                            this.renderEntryViewport(false);
+                            this.updateEntryVariableValuesDisplay();
+                        } else this.updateEntryList();
                     }
 
                     beginEntrySidebarResize() {
@@ -22219,17 +22827,9 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         return playbackCardHtml;
                     }
 
-                    createEntryCardHTML(entry, index) {
-                        if (this.categoryFilterMode === 1) {
-                            if (entry.type !== 'variable' && entry.type !== 'constant')
-                                return '';
-                        } else if (this.categoryFilterMode === 2) {
-                            if (entry.type !== 'function')
-                                return '';
-                        } else if (this.categoryFilterMode === 3) {
-                            if (entry.type !== 'geometry')
-                                return '';
-                        }
+                    createEntryCardHTML(entry, index, deferLongFormula=false, typeset=ArchMathDisplay.enabled('appearance')) {
+                        if (!this.entryMatchesSidebarFilter(entry))
+                            return '';
                         let mainContentHtml = '';
                         let actionsHtml = '';
                         let expandableContentHtml = '';
@@ -22277,11 +22877,20 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                         if ((entry.type === 'variable' && entry.isEditableIndependent) || this.canControlObjectPointParameter(entry)) {
                             classes.push('has-playback');
                         }
+                        if (entry.isEditableIndependent && entry.playState===1) classes.push('arch-playing-variable');
                         if (entry.expanded) {
                             classes.push('expanded');
                         }
 
-                        const formattedExpr = entry.type === 'text' ? '' : this.generateHighlightedText(entry, preview);
+                        // The virtual list measures every row, including offscreen rows. Materialize
+                        // long formulas on mount, then its ResizeObserver measures their true height.
+                        const deferred = deferLongFormula && typeset && entry.type !== 'text';
+                        const paramRows = entry.plotType==='parametric' ? 2 :
+                            ['parametric3d','parametricSurface'].includes(entry.plotType) ? 3 : 0;
+                        const placeholder = paramRows
+                            ? `<span class="arch-formula-placeholder arch-formula" style="height:${paramRows*1.5}em" aria-hidden="true"></span>`
+                            : '<span class="arch-formula-placeholder" aria-hidden="true"></span>';
+                        const formattedExpr = entry.type === 'text' || entry.isEditableIndependent ? '' : deferred ? placeholder : this.generateHighlightedText(entry, preview, typeset);
 
                         if (entry.type === 'function' || entry.type === 'geometry' || entry.type === 'text' || entry.type === 'point_list') {
 
@@ -22295,14 +22904,14 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                 if (entry.content && entry.content.trim().toLowerCase().startsWith('data:image')) {
                                     textDisplayHTML = `<img class="entry-content-with-opacity" src="${entry.content.trim()}" style="display:block; width:100%; height:auto; border-radius:8px; opacity:${contentOpacity};" alt="">`;
                                 } else {
-                                    textDisplayHTML = `<span class="entry-content-with-opacity" style="color:${textColor}; opacity:${contentOpacity};">// ${entry.content}</span>`;
+                                    textDisplayHTML = `<span class="entry-content-with-opacity" style="color:${textColor}; opacity:${contentOpacity};">// ${this.escapeHtml(entry.content || '')}</span>`;
                                 }
                             }
 
                             if (entry.type === 'geometry') {
                                 textDisplayHTML = `<div class="geometry-expression">${formattedExpr}</div>`;
                                 if (entry.detailsString)
-                                    textDisplayHTML += `<div class="geometry-details">${entry.detailsString}</div>`;
+                                    textDisplayHTML += `<div class="geometry-details${entry.spatial ? ' spatial-details' : ''}">${entry.detailsString}</div>`;
                             }
 
                             mainContentHtml = `
@@ -22314,7 +22923,7 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                             actionsHtml = `
                     <div class="entry-actions-new">
                      <span class="action-btn color-toggle-btn" title="颜色设置"><img src="${this.getEntryIconUrl(2, 'data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHdpZHRoPSIxMC45OTQ1OSIgaGVpZ2h0PSIxMS4wMzEyMyIgdmlld0JveD0iMCwwLDEwLjk5NDU5LDExLjAzMTIzIj48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMjM0LjUwMjcsLTE3NC40ODQzOCkiPjxnIGZpbGw9IiMwMDAwMDAiIHN0cm9rZT0ibm9uZSIgc3Ryb2tlLW1pdGVybGltaXQ9IjEwIj48cGF0aCBkPSJNMjM3Ljk4NDMzLDE4MC45ODk1M2MtMC4xNTU3NiwwIC0wLjMwMjM1LDAuMDM2NjUgLTAuNDMwNjIsMC4xMDA3OGMtMC4xMjgyNywwLjA2NDEzIC0wLjI2NTcsMC4xMzc0MyAtMC4zOTM5NywwLjIxMDczYy0wLjEyODI3LDAuMDczMyAtMC4yNjU3LDAuMTQ2NTkgLTAuMzkzOTgsMC4yMTA3M2MtMC4xMjgyNywwLjA2NDEzIC0wLjI4NDAyLDAuMTAwNzggLTAuNDQ4OTQsMC4xMDA3OGMtMC4yMjkwNiwwIC0wLjQzOTc5LC0wLjA1NDk3IC0wLjYzMjE5LC0wLjE2NDkyYy0wLjE5MjQsLTAuMTA5OTQgLTAuMzc1NjQsLTAuMjI5MDYgLTAuNTQwNTcsLTAuMzY2NDljLTAuMjE5ODksLTAuMTkyNCAtMC4zODQ4MSwtMC40MDMxMyAtMC40NzY0MywtMC42NTA1MWMtMC4wOTE2MiwtMC4yNDczOCAtMC4xNjQ5MiwtMC41MTMwOCAtMC4xNjQ5MiwtMC43OTcxMWMwLC0wLjI4NDAzIDAuMDM2NjUsLTAuNTc3MjIgMC4xMTkxMSwtMC44NTIwOGMwLjA4MjQ2LC0wLjI3NDg3IDAuMTc0MDgsLTAuNTQ5NzMgMC4yOTMxOSwtMC44MTU0M2MwLjI1NjU0LC0wLjU2ODA1IDAuNTc3MjIsLTEuMDgxMTMgMC45NzExOSwtMS41NTc1NmMwLjE3NDA4LC0wLjIxMDczIDAuMzU3MzIsLTAuNDIxNDYgMC41NTg4OSwtMC42MTM4N2MwLjIwMTU3LC0wLjE5MjQgMC40MTIzLC0wLjM2NjQ4IDAuNjUwNTEsLTAuNTEzMDhjMC40MTIzLC0wLjI2NTcgMC44NDI5MiwtMC40NTgxMSAxLjI5MTg3LC0wLjU5NTU0YzAuNDQ4OTQsLTAuMTM3NDMgMC45MTYyMSwtMC4yMDE1NyAxLjQxMDk3LC0wLjIwMTU3YzAuNDU4MTEsMCAwLjkwNzA1LDAuMDY0MTQgMS4zMzc2OCwwLjE4MzI1YzAuNDMwNjIsMC4xMTkxMSAwLjg2MTI0LDAuMjg0MDMgMS4yNjQzOCwwLjUwMzkyYzAuNDk0NzYsMC4yNjU3IDAuOTM0NTQsMC41NzcyMiAxLjMxOTM0LDAuOTM0NTRjMC4zODQ4MSwwLjM1NzMyIDAuNzA1NDksMC43NTEzIDAuOTcxMTksMS4xOTEwOGMwLjI2NTcsMC40Mzk3OSAwLjQ2NzI3LDAuOTA3MDUgMC42MDQ3LDEuNDEwOTdjMC4xMzc0MywwLjUwMzkyIDAuMjAxNTcsMS4wMzUzMiAwLjIwMTU3LDEuNTk0MjFjMCwwLjQxMjMgLTAuMDM2NjUsMC44MjQ1OSAtMC4xMDk5NSwxLjI0NjA1Yy0wLjA3MzMsMC40MjE0NiAtMC4xOTI0LDAuODI0NTkgLTAuMzQ4MTYsMS4yMTg1N2MtMC4xNTU3NiwwLjM5Mzk4IC0wLjM0ODE2LDAuNzYwNDYgLTAuNTg2MzgsMS4xMTc3OGMtMC4yMzgyMSwwLjM1NzMyIC0wLjUyMjI1LDAuNjU5NjcgLTAuODQyOTIsMC45MTYyMWMtMC4yNjU3LDAuMjE5ODkgLTAuNTU4ODksMC4zOTM5OCAtMC44NzA0LDAuNTIyMjVjLTAuMzExNTEsMC4xMjgyNyAtMC42NDEzNCwwLjE5MjQgLTAuOTk4NjcsMC4xOTI0Yy0wLjMxMTUxLDAgLTAuNjMyMTksLTAuMDU0OTcgLTAuOTQzNywtMC4xNjQ5MmMtMC4zMTE1MSwtMC4xMDk5NCAtMC41NzcyMiwtMC4yNDczOCAtMC44MDYyNywtMC40MTIzYy0wLjIyOTA2LC0wLjE2NDkyIC0wLjQxMjMsLTAuMzU3MzIgLTAuNTY4MDUsLTAuNTc3MjJjLTAuMTU1NzYsLTAuMjE5ODkgLTAuMjY1NywtMC40NjcyNyAtMC4zNDgxNiwtMC43NDIxM2MtMC4wODI0NiwtMC4yNzQ4NyAtMC4xMjgyNiwtMC41NjgwNiAtMC4xNDY1OSwtMC44ODg3M2MtMC4wMDkxNiwtMC4xMDk5NCAtMC4wMDkxNiwtMC4yMTk4OSAtMC4wMTgzMiwtMC4zMjk4M2MtMC4wMDkxNiwtMC4xMDk5NCAtMC4wMDkxNiwtMC4yMTk4OSAtMC4wMTgzMiwtMC4zMjk4M2MwLC0wLjA2NDEzIC0wLjAwOTE2LC0wLjEyODI3IC0wLjAxODMyLC0wLjIxMDczYy0wLjAwOTE2LC0wLjA4MjQ2IC0wLjAxODMyLC0wLjE1NTc2IC0wLjAzNjY1LC0wLjIyOTA2Yy0wLjAxODMyLC0wLjA3MzMgLTAuMDM2NjUsLTAuMTU1NzUgLTAuMDY0MTMsLTAuMjE5ODljLTAuMDI3NDksLTAuMDY0MTMgLTAuMDU0OTcsLTAuMTI4MjcgLTAuMDkxNjIsLTAuMTgzMjVjLTAuMDM2NjUsLTAuMDQ1ODEgLTAuMDczMywtMC4wODI0NSAtMC4xMzc0MywtMC4xMDk5NGMtMC4wNjQxMywtMC4wMjc0OSAtMC4xMTkxMSwtMC4wNTQ5NyAtMC4xOTI0LC0wLjA3MzNjLTAuMDczMywtMC4wMTgzMiAtMC4xMzc0MywtMC4wMjc0OCAtMC4yMDE1NywtMC4wMzY2NWMtMC4wNjQxMywtMC4wMDkxNiAtMC4xMDk5NSwtMC4wMTgzMiAtMC4xNjQ5MiwtMC4wMTgzMnpNMjQwLjQzMDYxLDE3Ny4wNTg5NGMwLC0wLjE3NDA4IC0wLjA1NDk3LC0wLjMxMTUxIC0wLjE3NDA4LC0wLjQzMDYyYy0wLjExOTExLC0wLjExOTExIC0wLjI1NjU0LC0wLjE3NDA4IC0wLjQzMDYyLC0wLjE3NDA4Yy0wLjA4MjQ2LDAgLTAuMTU1NzYsMC4wMTgzMiAtMC4yMjkwNiwwLjA0NTgxYy0wLjA3MzMsMC4wMjc0OSAtMC4xMzc0MywwLjA3MzMgLTAuMTkyNCwwLjEyODI3Yy0wLjA1NDk3LDAuMDU0OTcgLTAuMTAwNzgsMC4xMTkxMSAtMC4xMjgyNywwLjE5MjRjLTAuMDI3NDksMC4wNzMzIC0wLjA0NTgxLDAuMTU1NzYgLTAuMDQ1ODEsMC4yMjkwNmMwLDAuMDczMyAwLjAxODMyLDAuMTU1NzUgMC4wNDU4MSwwLjIyOTA1YzAuMDI3NDksMC4wNzMzIDAuMDczMywwLjEzNzQzIDAuMTI4MjcsMC4xOTI0YzAuMDU0OTcsMC4wNTQ5NyAwLjExOTExLDAuMTAwNzggMC4xOTI0LDAuMTI4MjdjMC4wNzMzLDAuMDI3NDkgMC4xNTU3NiwwLjA0NTgxIDAuMjI5MDYsMC4wNDU4MWMwLjA3MzMsMCAwLjE1NTc2LC0wLjAxODMyIDAuMjI5MDYsLTAuMDQ1ODFjMC4wNzMzLC0wLjAyNzQ5IDAuMTM3NDMsLTAuMDczMyAwLjE5MjQsLTAuMTI4MjdjMC4wNTQ5NywtMC4wNTQ5NyAwLjEwMDc4LC0wLjExOTExIDAuMTI4MjcsLTAuMTkyNGMwLjAyNzQ5LC0wLjA3MzMgMC4wNTQ5NywtMC4xMzc0MyAwLjA1NDk3LC0wLjIxOTg5ek0yNDIuMzE4MDUsMTgyLjczMDMyYzAsLTAuMTc0MDggLTAuMDU0OTcsLTAuMzExNTEgLTAuMTc0MDgsLTAuNDMwNjJjLTAuMTE5MTEsLTAuMTE5MTEgLTAuMjU2NTQsLTAuMTc0MDggLTAuNDMwNjIsLTAuMTc0MDhjLTAuMDgyNDYsMCAtMC4xNTU3NSwwLjAxODMyIC0wLjIyOTA1LDAuMDQ1ODFjLTAuMDczMywwLjAyNzQ5IC0wLjEzNzQzLDAuMDczMyAtMC4xOTI0LDAuMTI4MjdjLTAuMDU0OTcsMC4wNTQ5NyAtMC4xMDA3OCwwLjExOTExIC0wLjEyODI3LDAuMTkyNGMtMC4wMjc0OSwwLjA3MzMgLTAuMDQ1ODEsMC4xNTU3NiAtMC4wNDU4MSwwLjIyOTA2YzAsMC4wNzMzIDAuMDE4MzIsMC4xNTU3NSAwLjA0NTgxLDAuMjI5MDVjMC4wMjc0OSwwLjA3MzMgMC4wNzMzLDAuMTM3NDMgMC4xMjgyNywwLjE5MjRjMC4wNTQ5NywwLjA1NDk3IDAuMTE5MTEsMC4xMDA3OCAwLjE5MjQsMC4xMjgyN2MwLjA3MzMsMC4wMjc0OSAwLjE1NTc1LDAuMDQ1ODEgMC4yMjkwNSwwLjA0NTgxYzAuMDczMywwIDAuMTU1NzYsLTAuMDE4MzIgMC4yMjkwNiwtMC4wNDU4MWMwLjA3MzMsLTAuMDI3NDkgMC4xMzc0MywtMC4wNzMzIDAuMTkyNCwtMC4xMjgyN2MwLjA1NDk3LC0wLjA1NDk3IDAuMTAwNzgsLTAuMTE5MTEgMC4xMjgyNywtMC4xOTI0YzAuMDI3NDksLTAuMDczMyAwLjA1NDk3LC0wLjEzNzQzIDAuMDU0OTcsLTAuMjE5ODl6TTI0Mi40OTIxMiwxNzcuNzQ2MTZjMCwtMC4xNzQwOCAtMC4wNTQ5NywtMC4zMTE1MSAtMC4xNzQwOCwtMC40MzA2MmMtMC4xMTkxMSwtMC4xMTkxMSAtMC4yNTY1NCwtMC4xNzQwOCAtMC40MzA2MiwtMC4xNzQwOGMtMC4wODI0NiwwIC0wLjE1NTc2LDAuMDE4MzIgLTAuMjI5MDYsMC4wNDU4MWMtMC4wNzMzLDAuMDI3NDkgLTAuMTM3NDMsMC4wNzMzIC0wLjE5MjQsMC4xMjgyN2MtMC4wNTQ5NywwLjA1NDk3IC0wLjEwMDc4LDAuMTE5MTEgLTAuMTI4MjcsMC4xOTI0Yy0wLjAyNzQ5LDAuMDczMyAtMC4wNDU4MSwwLjE1NTc2IC0wLjA0NTgxLDAuMjI5MDZjMCwwLjA3MzMgMC4wMTgzMiwwLjE1NTc2IDAuMDQ1ODEsMC4yMjkwNmMwLjAyNzQ5LDAuMDczMyAwLjA3MzMsMC4xMzc0MyAwLjEyODI3LDAuMTkyNGMwLjA1NDk3LDAuMDU0OTcgMC4xMTkxMSwwLjEwMDc4IDAuMTkyNCwwLjEyODI3YzAuMDczMywwLjAyNzQ5IDAuMTU1NzYsMC4wNDU4MSAwLjIyOTA2LDAuMDQ1ODFjMC4wNzMzLDAgMC4xNTU3NiwtMC4wMTgzMiAwLjIyOTA2LC0wLjA0NTgxYzAuMDczMywtMC4wMjc0OSAwLjEzNzQzLC0wLjA3MzMgMC4xOTI0LC0wLjEyODI3YzAuMDU0OTcsLTAuMDU0OTcgMC4xMDA3OCwtMC4xMTkxMSAwLjEyODI3LC0wLjE5MjRjMC4wMjc0OSwtMC4wNzMzIDAuMDU0OTcsLTAuMTM3NDMgMC4wNTQ5NywtMC4yMTk4OXpNMjQzLjY5MjM0LDE3OS4yOTQ1MmMwLC0wLjE3NDA4IC0wLjA1NDk3LC0wLjMxMTUxIC0wLjE3NDA4LC0wLjQzMDYyYy0wLjExOTExLC0wLjExOTExIC0wLjI1NjU0LC0wLjE3NDA4IC0wLjQzMDYyLC0wLjE3NDA4Yy0wLjA4MjQ2LDAgLTAuMTU1NzYsMC4wMTgzMiAtMC4yMjkwNiwwLjA0NTgxYy0wLjA3MzMsMC4wMjc0OSAtMC4xMzc0MywwLjA3MzI5IC0wLjE5MjQsMC4xMjgyNmMtMC4wNTQ5NywwLjA1NDk3IC0wLjEwMDc4LDAuMTE5MTEgLTAuMTI4MjcsMC4xOTI0Yy0wLjAyNzQ5LDAuMDczMyAtMC4wNDU4MSwwLjE1NTc2IC0wLjA0NTgxLDAuMjI5MDZjMCwwLjA3MzMgMC4wMTgzMiwwLjE1NTc2IDAuMDQ1ODEsMC4yMjkwNmMwLjAyNzQ5LDAuMDczMyAwLjA3MzMsMC4xMzc0MyAwLjEyODI3LDAuMTkyNGMwLjA1NDk3LDAuMDU0OTcgMC4xMTkxMSwwLjEwMDc4IDAuMTkyNCwwLjEyODI3YzAuMDczMywwLjAyNzQ5IDAuMTU1NzYsMC4wNDU4MSAwLjIyOTA2LDAuMDQ1ODFjMC4wNzMzLDAgMC4xNTU3NSwtMC4wMTgzMiAwLjIyOTA1LC0wLjA0NTgxYzAuMDczMywtMC4wMjc0OSAwLjEzNzQzLC0wLjA3MzMgMC4xOTI0LC0wLjEyODI3YzAuMDU0OTcsLTAuMDU0OTcgMC4xMDA3OCwtMC4xMTkxMSAwLjEyODI3LC0wLjE5MjRjMC4wMjc0OSwtMC4wNzMzIDAuMDU0OTcsLTAuMTM3NDMgMC4wNTQ5NywtMC4yMTk4OXpNMjQzLjY5MjM0LDE4MS4zNTYwM2MwLC0wLjE3NDA4IC0wLjA1NDk3LC0wLjMxMTUxIC0wLjE3NDA4LC0wLjQzMDYyYy0wLjExOTExLC0wLjExOTExIC0wLjI1NjU0LC0wLjE3NDA4IC0wLjQzMDYyLC0wLjE3NDA4Yy0wLjA4MjQ2LDAgLTAuMTU1NzYsMC4wMTgzMiAtMC4yMjkwNiwwLjA0NTgxYy0wLjA3MzMsMC4wMjc0OSAtMC4xMzc0MywwLjA3MzMgLTAuMTkyNCwwLjEyODI3Yy0wLjA1NDk3LDAuMDU0OTcgLTAuMTAwNzgsMC4xMTkxMSAtMC4xMjgyNywwLjE5MjRjLTAuMDI3NDksMC4wNzMzIC0wLjA0NTgxLDAuMTU1NzYgLTAuMDQ1ODEsMC4yMjkwNmMwLDAuMDczMyAwLjAxODMyLDAuMTU1NzUgMC4wNDU4MSwwLjIyOTA1YzAuMDI3NDksMC4wNzMzIDAuMDczMywwLjEzNzQzIDAuMTI4MjcsMC4xOTI0YzAuMDU0OTcsMC4wNTQ5NyAwLjExOTExLDAuMTAwNzggMC4xOTI0LDAuMTI4MjdjMC4wNzMzLDAuMDI3NDkgMC4xNTU3NiwwLjA0NTgxIDAuMjI5MDYsMC4wNDU4MWMwLjA3MzMsMCAwLjE1NTc1LC0wLjAxODMyIDAuMjI5MDUsLTAuMDQ1ODFjMC4wNzMzLC0wLjAyNzQ5IDAuMTM3NDMsLTAuMDczMyAwLjE5MjQsLTAuMTI4MjdjMC4wNTQ5NywtMC4wNTQ5NyAwLjEwMDc4LC0wLjExOTExIDAuMTI4MjcsLTAuMTkyNGMwLjAyNzQ5LC0wLjA3MzMgMC4wNTQ5NywtMC4xMzc0MyAwLjA1NDk3LC0wLjIxOTg5eiIvPjwvZz48L2c+PC9zdmc+PCEtLXJvdGF0aW9uQ2VudGVyOjUuNDk3Mjk1MDAwMDAwMDA4OjUuNTE1NjE0OTk5OTk5OTk3LS0+')}" style="width:18px; height:18px;"></span>
-                        ${entry.type !== 'text' ? `<span class="action-btn visibility-toggle-btn" title="显示/隐藏"><img src="${this.getEntryIconUrl(3, 'data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHdpZHRoPSIxMC44MDg2OCIgaGVpZ2h0PSIxMC44MDg2OCIgdmlld0JveD0iMCwwLDEwLjgwODY4LDEwLjgwODY4Ij48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMjM0LjY1NjMsLTE3NC41OTU2NikiPjxnIHN0cm9rZS1taXRlcmxpbWl0PSIxMCI+PGc+PHBhdGggZD0iTTIzNS40MDYzLDE4MGMwLC0yLjU3MDUyIDIuMDgzODIsLTQuNjU0MzQgNC42NTQzNCwtNC42NTQzNGMyLjU3MDUxLDAgNC42NTQzNCwyLjA4MzgyIDQuNjU0MzQsNC42NTQzNGMwLDIuNTcwNTIgLTIuMDgzODIsNC42NTQzNCAtNC42NTQzNCw0LjY1NDM0Yy0yLjU3MDUxLDAgLTQuNjU0MzQsLTIuMDgzODIgLTQuNjU0MzQsLTQuNjU0MzR6IiBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS13aWR0aD0iMS41IiBzdHJva2UtbGluZWNhcD0iYnV0dCIvPjxwYXRoIGQ9Ik0yMzYuNDAyODQsMTgyLjUxMTMxbDcuMDc2NywtNS40NDkwNyIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjEuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTIzNS41MTMzLDE3OS42MDk4OGMwLC0wLjEyNTY0IDAuMDMwOTcsLTAuMjQ0MDQgMC4wODU3LC0wLjM0Nzk5bDAuMzQyNTksLTAuNjg1MThjMS4xNjU5MiwtMi41NDQxMSAzLjM1NjE4LC0zLjI4NTQxIDUuODkyMTIsLTIuMzY1NDdjMC4xODgzNywtMC4wNTc0NCAwLjY2NjQsLTAuMTM5MjkgMC45MTE1LDAuMzk5OTVjMC4zMDk1NCwwLjY4MDk4IC0wLjM3MTQ0LDAuOTkwNTIgLTAuMzcxNDQsMC45OTA1MmMtMC40Mjc0LDAuMTkyMiAtMC44NTkzMSwwLjQyNDI3IC0xLjI5MDQ1LDAuNjg0NThjMC4xNTM3NSwwLjM4NTA1IC0wLjE0Mjg1LDAuNzQwOTYgLTAuMTQyODUsMC43NDA5NmwtMC4zNjU1MywwLjQzODMxYy0wLjg1MzM3LDAuOTc1MjcgLTEuNjAzNTcsMS43MDg4NyAtMi43NzYwNCwyLjI5OTQ5YzAsMCAtMC42MDM2MSwwLjMwMTggLTAuOTUwODQsLTAuMjQxMjVjLTAuMDc5NDksMC4wNjkyNiAtMC4xNTgwNywwLjEzNzk0IC0wLjIzNTY4LDAuMjA1OWwtMC4wMzQ0MSwwLjAzNjc1YzAsMCAtMC41Mjg5NCwwLjUyODk0IC0xLjA1Nzg3LDBjLTAuNTI4OTQsLTAuNTI4OTQgMCwtMS4wNTc4NyAwLC0xLjA1Nzg3bDAuMTA3MTIsLTAuMTA0NzhjMC4xMTQxNSwtMC4wOTk4IDAuMjMwMTUsLTAuMjAwNzggMC4zNDc4NiwtMC4zMDI2MmMtMC4yNzEwOSwtMC4xMTIzOCAtMC40NjE3NywtMC4zNzk1NyAtMC40NjE3NywtMC42OTEzeiIgZmlsbD0iIzAwMDAwMCIgc3Ryb2tlPSJub25lIiBzdHJva2Utd2lkdGg9IjAuNSIgc3Ryb2tlLWxpbmVjYXA9ImJ1dHQiLz48L2c+PC9nPjwvZz48L3N2Zz48IS0tcm90YXRpb25DZW50ZXI6NS4zNDM2OTc3Nzc3Nzc3Nzc6NS40MDQzNDAwMDAwMDAwMTktLT4=')}" style="width:18px; height:18px;"></span>` : ''}
+                        ${entry.type !== 'text' ? `<span class="action-btn visibility-toggle-btn" title="显示/隐藏"><img src="${this.visibilityIconUrl(entry.visible)}" style="width:18px; height:18px;"></span>` : ''}
                         <span class="action-btn edit-btn" title="编辑"><img src="${this.getEntryIconUrl(4, 'data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHdpZHRoPSI4Ljc3NzExIiBoZWlnaHQ9IjEwLjQzODc5IiB2aWV3Qm94PSIwLDAsOC43NzcxMSwxMC40Mzg3OSI+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTIzNS42MDUxMiwtMTc0Ljc4NDM5KSI+PGcgZmlsbD0iIzAwMDAwMCIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjAuNiIgc3Ryb2tlLW1pdGVybGltaXQ9IjEwIj48cGF0aCBkPSJNMjQyLjE2NjE0LDE3NS4wODIxOWMwLjIzMTExLC0wLjAyODEzIDAuNDY3MTIsLTAuMDE2MDUgMC42NzkwOSwwLjA0OTkzYzAuMjExOTgsMC4wNjU5OCAwLjQxNzU2LDAuMTYzMzMgMC41ODc4NSwwLjMwNTc3YzAuMTcwMjksMC4xNDI0MyAwLjMyMTcxLDAuMjk3MzcgMC40Mzc4MiwwLjQ5NzM4YzAuMTE2MTIsMC4yMDAwMSAwLjE4MzIxLDAuNDE2MTggMC4yMTEzMywwLjY0NzI5YzAuMDI4MTIsMC4yMzExMSAwLjAxNDgzLDAuNDU3MDcgLTAuMDUxMTYsMC42NjkwNWMtMC4wNjU5OSwwLjIxMTk3IC0wLjE2MzMzLDAuNDE3NTYgLTAuMzE0NTksMC41OTkxMmwtNC41NTE2Myw1LjgzNjAzYy0wLjEzMjM5LDAuMTY5MDcgLTAuMjkwOTgsMC4yOTAzMyAtMC40OTU4OCwwLjM2NjI2bC0yLjI1MTUsMC44NTUyMmMtMC4wMjAxLDAuMDAyNDQgLTAuMDI4OTIsMC4wMTM3MiAtMC4wMzg5NywwLjAxNDk0Yy0wLjAxMDA1LDAuMDAxMjIgLTAuMDMwMTUsMC4wMDM2NyAtMC4wNTAyNCwwLjAwNjExYy0wLjEwMDQ4LDAuMDEyMjMgLTAuMTk1ODIsLTAuMDE2OTcgLTAuMjc0NzEsLTAuMDc4NzRjLTAuMDc4OSwtMC4wNjE3OCAtMC4xMzAwOSwtMC4xNDczMyAtMC4xNDIzMiwtMC4yNDc4MWMtMC4wMDI0NSwtMC4wMjAwOSAtMC4wMDQ4OSwtMC4wNDAxOSAtMC4wMDYxMSwtMC4wNTAyNGMtMC4wMDEyMiwtMC4wMTAwNSAtMC4wMDM2NywtMC4wMzAxNSAwLjAwNTE2LC0wLjA0MTQxbDAuMzExNjMsLTIuMzgzMjljMC4wMDkwOSwtMC4wOTI4OCAwLjAzNzA2LC0wLjE5ODI2IDAuMDc2MjksLTAuMjk0OGMwLjAzOTI0LC0wLjA5NjU1IDAuMDg5NzUsLTAuMTg0MjcgMC4xNTE1MywtMC4yNjMxN2w0LjU1MTYzLC01LjgzNjAzYzAuMTQxMjEsLTAuMTgwMzQgMC4zMDc0MSwtMC4zMjI5MyAwLjUwNzQyLC0wLjQzOTA1YzAuMjAwMDEsLTAuMTE2MTIgMC40MzYyOSwtMC4xODU2NSAwLjY1NzM2LC0wLjIxMjU2ek0yNDIuMjU3ODQsMTc1LjgzNTc5Yy0wLjEyMDU4LDAuMDE0NjcgLTAuMjQ4NzcsMC4wNTA2NyAtMC4zNTMxOCwwLjExNDM2Yy0wLjEwNDQyLDAuMDYzNjkgLTAuMjA2MzksMC4xNDc0OCAtMC4yODU4MywwLjI0ODkybC00LjU1MDQxLDUuODQ2MDhjLTAuMDQ0MTIsMC4wNTYzNiAtMC4wNjY5NCwwLjEyMDMxIC0wLjA3OTY5LDAuMTgzMDVsLTAuMjI1NDQsMS43NTA3N2wxLjY2NjkzLC0wLjYzMTEyYzAuMDY3ODksLTAuMDI4NjUgMC4xMTQ0NywtMC4wNjQ5MiAwLjE2ODY0LC0wLjEyMjVsNC41NTI4NCwtNS44MjU5OGMwLjA3OTQzLC0wLjEwMTQ0IDAuMTM3NTQsLTAuMjEwNDggMC4xNzMxMSwtMC4zMzcxN2MwLjAzNTU3LC0wLjEyNjY5IDAuMDQwOTksLTAuMjQ5NzMgMC4wMjYzMiwtMC4zNzAzYy0wLjAxNTksLTAuMTMwNjMgLTAuMDUwNjYsLTAuMjQ4NzYgLTAuMTE1NTgsLTAuMzYzMjRjLTAuMDY0OTIsLTAuMTE0NDcgLTAuMTQ3NDgsLTAuMjA2MzkgLTAuMjM3NjUsLTAuMjc3Yy0wLjA5MDE3LC0wLjA3MDYxIC0wLjIwOTI3LC0wLjEyNzQ5IC0wLjMyNzE0LC0wLjE3NDMzYy0wLjExNzg3LC0wLjA0Njg0IC0wLjI4MjMxLC0wLjA1NzQyIC0wLjQxMjk0LC0wLjA0MTUzeiIvPjwvZz48L2c+PC9zdmc+PCEtLXJvdGF0aW9uQ2VudGVyOjQuMzk0ODc3OTg0NTUyNjA4OjUuMjE1NjEwNDM1NjA4NTY4LS0+')}" style="width:18px; height:18px;"></span>
                         <span class="action-btn delete-btn" title="删除"><img src="${this.getEntryIconUrl(5, 'data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHdpZHRoPSIxMC4wMDYzNiIgaGVpZ2h0PSIxMC42MTM2OCIgdmlld0JveD0iMCwwLDEwLjAwNjM2LDEwLjYxMzY4Ij48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMjM0Ljk5NjgyLC0xNzQuNjkzMTYpIj48ZyBmaWxsPSIjMDAwMDAwIiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS13aWR0aD0iMC41IiBzdHJva2UtbWl0ZXJsaW1pdD0iMTAiPjxwYXRoIGQ9Ik0yNDQuNzUzMTgsMTc2LjUyMDUzYzAsMC4wNzU5MSAtMC4wMTY4NywwLjEyNjUzIC0wLjA0MjE4LDAuMTc3MTNjLTAuMDI1MzEsMC4wNTA2MSAtMC4wNjc0OCwwLjA3NTkxIC0wLjEwOTY1LDAuMDkyNzhjLTAuMDQyMTcsMC4wMTY4NyAtMC4xMDEyMiwwLjAzMzc1IC0wLjE1MTg0LDAuMDQyMThjLTAuMDUwNjEsMC4wMDg0MyAtMC4xMDk2NiwwLjAwODQzIC0wLjE3NzEzLDAuMDA4NDNjLTAuMDMzNzQsMCAtMC4wNjc0OCwwIC0wLjEwMTIxLDBjLTAuMDMzNzQsMCAtMC4wNTkwNSwwIC0wLjA5Mjc5LDBsLTAuODE4Miw3LjEwMjM1Yy0wLjAxNjg3LDAuMTYwMjcgLTAuMDY3NDgsMC4zMDM2NiAtMC4xMzQ5NiwwLjQzODYzYy0wLjA2NzQ4LDAuMTM0OTYgLTAuMTY4NywwLjI1MzA2IC0wLjI3ODM2LDAuMzU0MjhjLTAuMTA5NjUsMC4xMDEyMiAtMC4yNDQ2MiwwLjE3NzEzIC0wLjM4ODAxLDAuMjM2MThjLTAuMTQzMzksMC4wNTkwNCAtMC4yOTUyMywwLjA4NDM1IC0wLjQ1NTUsMC4wODQzNWgtNC4wMDY2N2MtMC4xNjAyNywwIC0wLjMxMjEsLTAuMDI1MzEgLTAuNDU1NDksLTAuMDg0MzVjLTAuMTQzMzksLTAuMDU5MDQgLTAuMjY5OTIsLTAuMTM0OTYgLTAuMzg4MDIsLTAuMjM2MThjLTAuMTE4MDksLTAuMTAxMjIgLTAuMjAyNDMsLTAuMjE5MzEgLTAuMjc4MzYsLTAuMzU0MjhjLTAuMDc1OTIsLTAuMTM0OTYgLTAuMTE4MSwtMC4yODY4IC0wLjEzNDk2LC0wLjQzODYzbC0wLjgxODIxLC03LjEwMjM1Yy0wLjAzMzc0LDAgLTAuMDY3NDgsMCAtMC4xMDEyMiwwYy0wLjAzMzc0LDAgLTAuMDY3NDgsMCAtMC4xMDEyMiwwYy0wLjA1OTA0LDAgLTAuMTA5NjUsMCAtMC4xNjg3LC0wLjAwODQzYy0wLjA1OTA0LC0wLjAwODQzIC0wLjEwOTY1LC0wLjAyNTMxIC0wLjE1MTg0LC0wLjA0MjE4Yy0wLjA0MjE3LC0wLjAxNjg3IC0wLjA4NDM2LC0wLjA1OTA0IC0wLjEwOTY2LC0wLjEwMTIxYy0wLjAyNTMxLC0wLjA0MjE3IC0wLjA0MjE4LC0wLjEwMTIyIC0wLjA0MjE4LC0wLjE2ODdjMCwtMC4wODQzNSAwLjAzMzc1LC0wLjE2MDI3IDAuMDkyNzksLTAuMjE5MzFjMC4wNTkwNCwtMC4wNTkwNCAwLjEzNDk1LC0wLjA5Mjc5IDAuMjE5MzEsLTAuMDkyNzloMi44NzYzN2MwLjAzMzc0LC0wLjE3NzEzIDAuMTAxMjIsLTAuMzQ1ODQgMC4xOTQwMSwtMC41MDYxMWMwLjA5Mjc5LC0wLjE2MDI3IDAuMjE5MzEsLTAuMjg2NzkgMC4zNTQyOCwtMC40MDQ4OGMwLjEzNDk2LC0wLjExODEgMC4yOTUyMywtMC4yMDI0NCAwLjQ2MzkzLC0wLjI2MTQ5YzAuMTY4NywtMC4wNTkwNCAwLjM0NTg0LC0wLjA5Mjc5IDAuNTMxNCwtMC4wOTI3OWMwLjE4NTU4LDAgMC4zNjI3MSwwLjAzMzc0IDAuNTMxNDEsMC4wOTI3OWMwLjE2ODcsMC4wNTkwNCAwLjMyODk2LDAuMTUxODQgMC40NjM5MiwwLjI2MTQ5YzAuMTM0OTYsMC4xMDk2NSAwLjI2MTQ5LDAuMjQ0NjIgMC4zNTQyOCwwLjQwNDg4YzAuMDkyNzksMC4xNjAyNyAwLjE2MDI3LDAuMzIwNTMgMC4xOTQwMSwwLjUwNjExaDIuODc2MzdjMC4wODQzNiwwIDAuMTYwMjcsMC4wMzM3NCAwLjIxOTMxLDAuMDkyNzljMC4wNTkwNCwwLjA1OTA0IDAuMTM0OTYsMC4xMzQ5NiAwLjEzNDk2LDAuMjE5MzF6TTI0My40NDU3MiwxNzYuODQxMDloLTYuODgzMDRsMC44MDk3Nyw3LjAzNDg3YzAuMDE2ODcsMC4xNjg3IDAuMDg0MzYsMC4yOTUyMyAwLjIwMjQ0LDAuNDA0ODhjMC4xMTgwOSwwLjEwOTY1IDAuMjYxNDksMC4xNTE4MyAwLjQyMTc1LDAuMTUxODNoNC4wMDY2N2MwLjA3NTkyLDAgMC4xNTE4NCwtMC4wMTY4NyAwLjIyNzc1LC0wLjA0MjE3YzAuMDc1OTIsLTAuMDI1MzEgMC4xMzQ5NiwtMC4wNjc0OCAwLjE5NDAxLC0wLjExODFjMC4wNTkwNCwtMC4wNTA2MSAwLjEwMTIyLC0wLjEwOTY2IDAuMTM0OTYsLTAuMTc3MTNjMC4wMzM3NCwtMC4wNjc0OCAwLjA1OTA0LC0wLjE0MzM5IDAuMDY3NDgsLTAuMjE5MzF6TTIzOC43Mzg5NSwxODIuMjE0MjF2LTMuMTYzMTZjMCwtMC4wODQzNSAwLjAzMzc0LC0wLjE2MDI3IDAuMDkyNzksLTAuMjE5MzFjMC4wNTkwNCwtMC4wNTkwNCAwLjEzNDk2LC0wLjA5Mjc5IDAuMjE5MzEsLTAuMDkyNzljMC4wODQzNiwwIDAuMTYwMjcsMC4wMzM3NCAwLjIxOTMxLDAuMDkyNzljMC4wNTkwNCwwLjA1OTA0IDAuMDkyNzksMC4xMzQ5NiAwLjA5Mjc5LDAuMjE5MzF2My4xNjMxNmMwLDAuMDg0MzUgLTAuMDMzNzQsMC4xNjAyNyAtMC4wOTI3OSwwLjIxOTMxYy0wLjA1OTA0LDAuMDU5MDQgLTAuMTM0OTYsMC4wOTI3OSAtMC4yMTkzMSwwLjA5Mjc5Yy0wLjA4NDM2LDAgLTAuMTYwMjcsLTAuMDMzNzUgLTAuMjE5MzEsLTAuMDkyNzljLTAuMDU5MDQsLTAuMDU5MDQgLTAuMDkyNzksLTAuMTM0OTYgLTAuMDkyNzksLTAuMjE5MzF6TTIzOS4xMTAxLDE3Ni4yMDg0NWgxLjc4ODI0Yy0wLjAzMzc0LC0wLjA5Mjc4IC0wLjA3NTkyLC0wLjE4NTU3IC0wLjEzNDk2LC0wLjI2MTQ5Yy0wLjA1OTA0LC0wLjA3NTkxIC0wLjEyNjUyLC0wLjE0MzM5IC0wLjIxMDg4LC0wLjIwMjQ0Yy0wLjA4NDM2LC0wLjA1OTA0IC0wLjE2ODcsLTAuMTAxMjIgLTAuMjUzMDYsLTAuMTI2NTNjLTAuMDg0MzYsLTAuMDI1MzEgLTAuMTg1NTcsLTAuMDQyMTcgLTAuMjk1MjMsLTAuMDQyMTdjLTAuMTA5NjUsMCAtMC4yMDI0NCwwLjAxNjg3IC0wLjI5NTIzLDAuMDQyMTdjLTAuMDkyNzksMC4wMjUzMSAtMC4xNzcxMywwLjA3NTkxIC0wLjI1MzA2LDAuMTI2NTNjLTAuMDc1OTIsMC4wNTA2MSAtMC4xNTE4NCwwLjEyNjUyIC0wLjIxMDg4LDAuMjAyNDRjLTAuMDU5MDQsMC4wNzU5MSAtMC4xMDEyMiwwLjE2MDI3IC0wLjEzNDk2LDAuMjYxNDl6TTI0MC42MzY4MywxODIuMjE0MjF2LTMuMTYzMTZjMCwtMC4wODQzNSAwLjAzMzc0LC0wLjE2MDI3IDAuMDkyNzksLTAuMjE5MzFjMC4wNTkwNCwtMC4wNTkwNCAwLjEzNDk2LC0wLjA5Mjc5IDAuMjE5MzEsLTAuMDkyNzljMC4wODQzNiwwIDAuMTYwMjcsMC4wMzM3NCAwLjIxOTMxLDAuMDkyNzljMC4wNTkwNCwwLjA1OTA0IDAuMDkyNzksMC4xMzQ5NiAwLjA5Mjc5LDAuMjE5MzF2My4xNjMxNmMwLDAuMDg0MzUgLTAuMDMzNzUsMC4xNjAyNyAtMC4wOTI3OSwwLjIxOTMxYy0wLjA1OTA0LDAuMDU5MDQgLTAuMTM0OTUsMC4wOTI3OSAtMC4yMTkzMSwwLjA5Mjc5Yy0wLjA4NDM2LDAgLTAuMTYwMjcsLTAuMDMzNzUgLTAuMjE5MzEsLTAuMDkyNzljLTAuMDU5MDQsLTAuMDU5MDQgLTAuMDkyNzksLTAuMTM0OTYgLTAuMDkyNzksLTAuMjE5MzF6Ii8+PC9nPjwvZz48L3N2Zz48IS0tcm90YXRpb25DZW50ZXI6NS4wMDMxNzk5OTk5OTk5NTg6NS4zMDY4Mzk5OTk5OTk5OTQtLT4=')}" style="width:18px; height:18px;"></span>
                       </div>`;
@@ -22351,6 +22960,11 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                 }
 
                                 const colorMode = this.globalColorMode;
+                                const circleFillControl=ArchSpatial.canFillInterior(entry)?`
+                                    <div class="settings-item-row circle-fill-control">
+                                        <label for="circle-fill-${index}">填充内部</label>
+                                        <label class="custom-switch-container"><input type="checkbox" id="circle-fill-${index}" class="circle-fill-toggle" ${ArchSpatial.interiorFilled(entry)?'checked':''}><span class="custom-switch" aria-hidden="true"><span class="custom-switch-track"></span><span class="custom-switch-handle"></span></span></label>
+                                    </div>`:'';
                                 let colorControlsHtml = '';
                                 const labels = {h:'颜色', s:'饱和度', b:'亮度', a:'透明度'};
                                 if (entry.type !== 'text') labels.thickness = '粗细';
@@ -22363,15 +22977,23 @@ const expressionFunc = new Function(...funcArgs,funcBody);
                                     }).join('');
                                 } else {
                                     colorControlsHtml = `<div class="swatches-grid">`;
-                                    PRESET_SWATCHES.forEach( (swatch, sIdx) => {
-                                        const isActive = (entry.color.h === swatch.h && entry.color.s === swatch.s && entry.color.b === swatch.b && entry.color.a === swatch.a);
+                                    this.paletteSwatches.forEach( (swatch, sIdx) => {
+                                        const isActive = (entry.color.h === swatch.h && entry.color.s === swatch.s && entry.color.b === swatch.b && entry.color.a === 50);
                                         const colorHex = this.hsbToHex(swatch.h, swatch.s, swatch.b, false);
                                         colorControlsHtml += `<div class="swatch-item ${isActive ? 'active' : ''}" style="background-color: ${colorHex}" data-entry-idx="${index}" data-swatch-idx="${sIdx}"></div>`;
                                     }
                                     );
                                     colorControlsHtml += `</div>`;
                                 }
+                                // Hidden parameter rows in the same grid cell give the slider and palette views the height of
+                                // the parameter view, so the card keeps its height when the colour mode changes.
+                                if (colorMode !== 'params')
+                                    colorControlsHtml = `<div class="style-color-area"><div class="style-parameter-list style-color-sizer" aria-hidden="true" inert>${this.styleParameterRows(entry, labels)}</div>${colorMode === 'sliders' ? `<div class="style-slider-list">${colorControlsHtml}</div>` : colorControlsHtml}</div>`;
 
+                                // Without the frame option the line style takes its place beside the colour mode switch.
+                                const showDisplayFrame = entry.type !== 'text' && this.showPlaybackControls;
+                                const lineDashHtml = ['segment', 'ray', 'line', 'polygon', 'polyeq', 'parallelline', 'perpendicularline', 'tangent', 'anglebisector', 'circle', 'circulararc', 'ellipse', 'ellipse_ab', 'hyperbola', 'parabola', 'fitline'].includes(entry.geometryType) || ArchSpatial.hasStroke(entry)
+                                    ? `线型: <span class="line-dash-value" style="text-decoration: underline dotted; cursor: pointer; font-weight: bold;">${{solid: '实线', long: '长虚线', short: '短虚线', dotted: '点列'}[entry.lineDash] || '实线'}</span>` : '';
                                 expandableContentHtml = `
                     <div class="function-controls">
 ${(entry.parametricParameters || []).map((parameter, parameterIndex) => parameter.global
@@ -22383,10 +23005,11 @@ ${(entry.parametricParameters || []).map((parameter, parameterIndex) => paramete
         <button type="button" class="parametric-range-value" data-parameter="${parameterIndex}" data-bound="maxExpr" title="修改区间上限（支持代数表达式）" style="font:inherit; color:inherit; border:0; background:none; padding:0; text-decoration:underline dotted; cursor:pointer; overflow-wrap:anywhere;">${this.escapeHtml(String(parameter.maxExpr))}</button><span>]</span>
       </div>`).join('')}
                         ${colorControlsHtml}
+${circleFillControl}
 
                         
                         <div class="slider-group" style="margin-top: 5px; font-size: 0.9em; color: var(--text-color-subtle); display: flex; justify-content: space-between; align-items: center; width: 100%;">
-                            ${entry.type !== 'text' ? `<div>显示帧: <span class="display-frame-value" style="text-decoration: underline dotted; cursor: pointer;">${entry.displayFrame}</span></div>` : ''}
+                            ${showDisplayFrame ? `<div>显示帧: <span class="display-frame-value" style="text-decoration: underline dotted; cursor: pointer;">${entry.displayFrame}</span></div>` : lineDashHtml ? `<div>${lineDashHtml}</div>` : ''}
                             <div class="color-mode-segmented-control" style="margin-left:auto;" data-mode="${colorMode}" data-entry-idx="${index}">
                                 <div class="cmsc-knob"></div>
                                 <div class="cmsc-item ${colorMode === 'palette' ? 'active' : ''}" data-val="palette">色卡</div>
@@ -22396,20 +23019,13 @@ ${(entry.parametricParameters || []).map((parameter, parameterIndex) => paramete
                         </div>
 ${extra3DControls}
 
-${['segment', 'ray', 'line', 'polygon', 'polyeq', 'parallelline', 'perpendicularline', 'tangent', 'anglebisector', 'circle', 'circulararc', 'ellipse', 'ellipse_ab', 'hyperbola', 'parabola', 'fitline'].includes(entry.geometryType) ? `
+${lineDashHtml && showDisplayFrame ? `
 <div class="slider-group" style="margin-top: 5px; font-size: 0.9em; color: var(--text-color-subtle);">
-    线型: <span class="line-dash-value" style="text-decoration: underline dotted; cursor: pointer; font-weight: bold;">
-    ${{
-                                    solid: '实线',
-                                    long: '长虚线',
-                                    short: '短虚线',
-                                    dotted: '点列'
-                                }[entry.lineDash] || '实线'}
-    </span>
+    ${lineDashHtml}
 </div>` : ''}
-${['point', 'midpoint', 'intersect', 'rotate', 'reflect', 'translate'].includes(entry.geometryType) ? `
+${(this.isGeometryPointMarker(entry) || entry.spatial && (ArchSpatial.cmd.specs.get(entry.spatial.op)?.output==='P'||entry.spatialShape?.kind==='point')) ? `
 <div class="slider-group" style="margin-top: 5px; font-size: 0.9em; color: var(--text-color-subtle); display: flex; justify-content: space-between; align-items: center; width: 100%;">
-    <div>文字:</div>
+    <div>标签样式:</div>
     <div class="label-mode-segmented-control" data-mode="${entry.labelMode || 'name'}" data-entry-idx="${index}">
         <div class="lmsc-knob"></div>
         <div class="lmsc-item ${(entry.labelMode || 'name') === 'none' ? 'active' : ''}" data-val="none">不显示</div>
@@ -22420,7 +23036,11 @@ ${['point', 'midpoint', 'intersect', 'rotate', 'reflect', 'translate'].includes(
 ${(entry.labelMode || 'name') === 'label' ? `
 <div class="slider-group" style="margin-top: 5px; font-size: 0.9em; color: var(--text-color-subtle);">
     标签内容: <span class="point-label-text-value" style="text-decoration: underline dotted; cursor: pointer; font-weight: bold;">${this.escapeHtml(entry.labelText || '') || '（空）'}</span>
-</div>` : ''}` : ''}
+</div>` : ''}
+<div class="settings-item-row point-coordinates-row">
+    <label for="point-coordinates-${index}">显示坐标</label>
+    <label class="custom-switch-container"><input type="checkbox" id="point-coordinates-${index}" class="point-coordinates-toggle" ${entry.showCoordinates ? 'checked' : ''}><span class="custom-switch" aria-hidden="true"><span class="custom-switch-track"></span><span class="custom-switch-handle"></span></span></label>
+</div>` : ''}
                    </div>`;
                             }
 
@@ -22436,14 +23056,19 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                 const playText = this.getObjectPointPlayPauseIcon(entry.playState);
                                 actionsHtml = actionsHtml.replace('<div class="entry-actions-new">', `<div class="entry-actions-new"><span class="action-btn play-toggle-btn" title="播放/暂停">${playText}</span>`);
                             }
-                            if (parameterEditable) alwaysVisibleContentHtml += `
+                            const parameterSliderHtml = parameterEditable ? `
                     <div class="variable-slider-wrapper">
                         <div id="object-point-slider-${index}" class="custom-slider-container" aria-disabled="false"></div>
-                    </div>`;
+                    </div>` : '';
+                            // An expanded card shows the slider with its playback settings, below the label options and a
+                            // divider; a collapsed card keeps it under the buttons.
+                            const sliderInSettings = entry.expanded && !!expandableContentHtml;
+                            if (!sliderInSettings) alwaysVisibleContentHtml += parameterSliderHtml;
                             const pointHost = this.entries.find(item => item.type === 'geometry' && item.name && item.name.toLowerCase() === entry.onObjectName.toLowerCase());
                             const playModeNames = ['往返', '正向', '反向', '单次递增', '单次递减'];
                             const showRadius = entry.onObjectRefKind === 'eq' || !!entry.initialRadius_expr || (pointHost && pointHost.geometryType === 'polygon');
                             if (parameterEditable || showRadius) expandableContentHtml += `
+                    <div class="object-point-section">${sliderInSettings ? parameterSliderHtml : ''}
                     <div class="variable-controls object-point-controls">
                         ${parameterEditable ? `<div class="slider-props">
                             Min: <span class="slider-min-value">${Number.isFinite(entry.min) ? entry.min : 'NaN'}</span>
@@ -22453,7 +23078,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         <div class="settings-item-row" style="margin-bottom: 8px;">
                             <span class="slider-props" style="margin-bottom: 0;">播放模式: <span class="play-mode-value" style="cursor:pointer; text-decoration: underline dotted #888;">${playModeNames[entry.playMode || 0]}</span></span>
                             <div style="display: flex; align-items: center; gap: 8px;">
-                                <span style="font-size: 0.9em; color: var(--text-color-subtle);">在坐标系显示</span>
+                                <span style="font-size: 0.9em; color: var(--text-color-subtle);">在坐标系显示滑动条</span>
                                 <label class="custom-switch-container">
                                     <input type="checkbox" class="toggle-plot-card-btn" ${entry.showOnPlot ? 'checked' : ''}>
                                     <span class="custom-switch"><span class="custom-switch-track"></span><span class="custom-switch-handle"></span></span>
@@ -22461,19 +23086,17 @@ ${(entry.labelMode || 'name') === 'label' ? `
                             </div>
                         </div>` : ''}
                         ${showRadius ? `<div class="settings-item-row" style="margin-bottom: 8px;"><span class="slider-props" style="margin-bottom: 0;">半径初始值: <span class="object-point-radius-value" style="cursor:pointer; text-decoration: underline dotted #888;">${entry.initialRadius_expr || '0'}</span></span></div>` : ''}
-                    </div>`;
+                    </div></div>`;
                         } else if (entry.type === 'variable' && entry.isEditableIndependent) {
                             const displayValue = Number.isFinite(entry.value) ? entry.value.toFixed(4) : '...';
 
-                            const varNameHtml = `<span style="color:#ffaa00; font-weight:bold;">${entry.name.toUpperCase()}</span>`;
-                            const eqHtml = `<span style="color:#ff0000">=</span>`;
+                            const varNameHtml = `<span style="color:#ffaa00; font-weight:bold;">${this.escapeHtml(entry.name)}</span>`;
+                            const name = deferred ? placeholder : typeset ? ArchMathDisplay.scrollHTML(ArchMathDisplay.scalarName(entry)) : varNameHtml;
+                            mainContentHtml = `<div class="entry-text-area" data-index="${index}">
+                                <div>${name}</div><div class="scalar-result">→ <span class="entry-value">${displayValue}</span></div>
+                            </div>`;
 
-                            mainContentHtml = `
-                    <div class="entry-text-area" data-index="${index}">
-                        <div>${varNameHtml} ${eqHtml} <span class="entry-value">${displayValue}</span></div>
-                    </div>`;
-
-                            const playPauseIcon = entry.playState === 1 ? `<img src="${this.getEntryIconUrl(6, 'data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHdpZHRoPSI3LjU4OTY5IiBoZWlnaHQ9IjkuNzc0MDIiIHZpZXdCb3g9IjAsMCw3LjU4OTY5LDkuNzc0MDIiPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0yMzYuMjA1MTYsLTE3NS4xMTI5OSkiPjxnIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzAwMDAwMCIgc3Ryb2tlLXdpZHRoPSIyLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLW1pdGVybGltaXQ9IjEwIj48Zz48cGF0aCBkPSJNMjM3LjQ1NTE2LDE3Ni4zNjI5OWwwLjAyMDM1LDcuMTY2MjgiLz48cGF0aCBkPSJNMjQyLjU0NDg0LDE4My42MzcwMWwtMC4wMjAzNiwtNy4xNjYyNiIvPjwvZz48L2c+PC9nPjwvc3ZnPjwhLS1yb3RhdGlvbkNlbnRlcjozLjc5NDg0NDk5OTk5OTk4MTo0Ljg4NzAxMDAwMDAwMDAwNC0tPg==')}" style="width:18px; height:18px;">` : `<img src="${this.getEntryIconUrl(7, 'data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHdpZHRoPSI3LjU2MDYzIiBoZWlnaHQ9IjEwLjAzNzIiIHZpZXdCb3g9IjAsMCw3LjU2MDYzLDEwLjAzNzIiPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0yMzYuMzAwNzEsLTE3NC45ODE0KSI+PGcgc3Ryb2tlLW1pdGVybGltaXQ9IjEwIj48Zz48cGF0aCBkPSJNMjM3LjgwMDczLDE4Mi45NDQxNHYtNi4xNzU1MSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yMzcuOTQ0MzIsMTc2LjQ4MTRsNC40MTcwMiwzLjkyNjI0IiBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTI0MS45NjU1OSwxODAuNjQ2MjZsLTQuMTY0ODgsMi44NzIzNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yMzcuNjM4NjcsMTc5Ljg5NzE2YzAsLTEuMDQ0OTcgMC44NDcxMiwtMS44OTIxMSAxLjg5MjExLC0xLjg5MjExYzEuMDQ0OTcsMCAxLjg5MjExLDAuODQ3MTIgMS44OTIxMSwxLjg5MjExYzAsMS4wNDQ5NyAtMC44NDcxMiwxLjg5MjExIC0xLjg5MjExLDEuODkyMTFjLTEuMDQ0OTcsMCAtMS44OTIxMSwtMC44NDcxMiAtMS44OTIxMSwtMS44OTIxMXoiIGZpbGw9IiMwMDAwMDAiIHN0cm9rZT0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIwIiBzdHJva2UtbGluZWNhcD0iYnV0dCIvPjwvZz48L2c+PC9nPjwvc3ZnPjwhLS1yb3RhdGlvbkNlbnRlcjozLjY5OTI5NDk5OTk5OTk3ODo1LjAxODYwMDAwMDAwMDAyMS0tPg==')}" style="width:18px; height:18px;">`;
+                            const playPauseIcon = `<img src="${this.variablePlayIcon(entry.playState===1)}" style="width:18px; height:18px;">`;
 
                             actionsHtml = `
                     <div class="entry-actions-new">
@@ -22498,7 +23121,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         <div class="settings-item-row" style="margin-bottom: 8px;">
                             <span class="slider-props" style="margin-bottom: 0;">播放模式: <span class="play-mode-value" style="cursor:pointer; text-decoration: underline dotted #888;">${playModeNames[entry.playMode || 0]}</span></span>
                             <div style="display: flex; align-items: center; gap: 8px;">
-                                <span style="font-size: 0.9em; color: var(--text-color-subtle);">在坐标系显示</span>
+                                <span style="font-size: 0.9em; color: var(--text-color-subtle);">在坐标系显示滑动条</span>
                                 <label class="custom-switch-container">
                                     <input type="checkbox" class="toggle-plot-card-btn" ${entry.showOnPlot ? 'checked' : ''}>
                                     <span class="custom-switch"><span class="custom-switch-track"></span><span class="custom-switch-handle"></span></span>
@@ -22508,15 +23131,11 @@ ${(entry.labelMode || 'name') === 'label' ? `
                     </div>`;
 
                         } else if ((entry.type === 'variable' && !entry.isEditableIndependent) || entry.type === 'constant') {
-                            const displayValue = Number.isFinite(entry.value) ? `→ ${entry.value.toPrecision(4)}` : (entry.compilationError ? `<span style="color: var(--text-color-error); font-size: 0.8em;">(${entry.compilationError})</span>` : '...');
-
-                            mainContentHtml = `
-                    <div class="entry-text-area" data-index="${index}">
-                        <div>
-                            ${formattedExpr}
-                            <span style="color: var(--text-color-subtle); margin-left: 5px;">${displayValue}</span>
-                        </div>
-                    </div>`;
+                            const value = Number.isFinite(entry.value) ? entry.value.toPrecision(4) :
+                                entry.compilationError ? '(' + this.escapeHtml(entry.compilationError) + ')' : '...';
+                            mainContentHtml = `<div class="entry-text-area" data-index="${index}">
+                                <div>${formattedExpr}</div><div class="scalar-result">→ <span class="entry-value">${value}</span></div>
+                            </div>`;
 
                             actionsHtml = `
                     <div class="entry-actions-new">
@@ -22604,6 +23223,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                 const containerId = `variable-slider-${index}`;
                                 if (document.getElementById(containerId)) {
                                     const slider = new CustomSlider(containerId,{
+                                        composited:true,
                                         min: Number.isFinite(entry.min) ? entry.min : 0,
                                         max: Number.isFinite(entry.max) ? entry.max : 10,
                                         step: Number.isFinite(entry.step) && entry.step > 0 ? entry.step : 0.01,
@@ -22746,12 +23366,18 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         return this.isStyleLiteral(expr) ? '' : expr;
                     }
 
+                    // Value ranges shown as a subscript after each style parameter name (see limitStyleValue and the
+                    // text size slider).
+                    get styleParameterRanges() {
+                        return {h: '(0~100)', s: '(0~100)', b: '(0~100)', a: '(0~100)', thickness: '(0~20)', fontSize: '(0.1~2)'};
+                    }
+
                     styleParameterRows(owner, labels) {
                         return Object.entries(labels).map(([key, label]) => {
                             const value = this.getStyleParameter(owner, key);
                             const display = Number.isFinite(value) ? String(Number(value.toPrecision(7))) : '—';
                             const expr = this.styleParameterFormula(owner, key);
-                            return `<button type="button" class="style-parameter-row" data-style-parameter="${key}" aria-label="修改${label}"><span>${label}</span><span class="style-parameter-result"><span class="style-parameter-expression">${this.escapeHtml(expr)}</span><span class="style-parameter-equals">${expr ? '=' : ''}</span><span class="style-parameter-number">${display}</span></span></button>`;
+                            return `<button type="button" class="style-parameter-row" data-style-parameter="${key}" aria-label="修改${label}"><span class="style-parameter-label">${label}<sub class="style-parameter-range">${this.styleParameterRanges[key] || ''}</sub></span><span class="style-parameter-result"><span class="style-parameter-expression">${this.escapeHtml(expr)}</span><span class="style-parameter-equals">${expr ? '=' : ''}</span><span class="style-parameter-number">${display}</span></span></button>`;
                         }).join('');
                     }
 
@@ -22796,9 +23422,18 @@ ${(entry.labelMode || 'name') === 'label' ? `
                     }
 
                     syncStyleParameterDisplay(owner) {
+                        if(this._entryVirtual?.byEntry.has(owner) && this.deferCanvasSidebar('list')) {
+                            this._entryVirtual.dirty.add(owner);return;
+                        }
                         const row = this._entryVirtual?.byEntry.get(owner);
                         if (row) {
                             row.html = undefined;
+                            if (this.globalPlayState === 1) {
+                                row.styleDirty=true;
+                                if (row.element) this._entryVirtual.playbackRows.add(row);
+                                return;
+                            }
+                            row.styleDirty = false;
                             if (row.element && this.entries[row.index] === owner) this.updateEntryColorDisplay(row.index, row.element.firstElementChild);
                         } else if (owner === this.annotations[this.selectedAnnotationIndex] ||
                                    (owner === this.annotationState.pen && this.currentUIMode === 'annotation')) {
@@ -22829,6 +23464,8 @@ ${(entry.labelMode || 'name') === 'label' ? `
                             itemElement.style.setProperty('--entry-color', entry.visible ? hexColor : 'rgba(128,128,128,0.4)');
                             itemElement.style.setProperty('--entry-visible-opacity', entry.visible ? 1 : 0.3);
                         }
+                        const visibilityIcon = itemElement.querySelector('.visibility-toggle-btn img');
+                        if (visibilityIcon) visibilityIcon.src = this.visibilityIconUrl(entry.visible);
                         if (entry.type === 'text') {
                             const content = itemElement.querySelector('.entry-content-with-opacity');
                             if (content) {
@@ -22838,7 +23475,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                             }
                         }
 
-                        this.updateStyleControls(itemElement, entry);
+                        if (entry.expanded) this.updateStyleControls(itemElement, entry);
                         if (this.globalColorMode === 'sliders' && entry.expanded) {
                             for (const container of itemElement.querySelectorAll('[data-style-slider]')) {
                                 const slider = container.sliderInstance, key = container.dataset.styleSlider;
@@ -22851,30 +23488,74 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         }
                     }
 
-                    updateEntryVariableValuesDisplay() {
-                        if (this._entryVirtual?.scrolling || this._entryVirtual?.resizing) {
-                            this._entryVirtual.pendingRefresh = true;
+                    refreshPlaybackControl(entry) {
+                        if (entry.type!=='variable') {
+                            this.updateEntryList({rows:[entry],onlyRows:true});
                             return;
                         }
+                        const row=this._entryVirtual?.byEntry.get(entry);
+                        if (row) {
+                            row.html=undefined;
+                            if (row.element) this.updateEntryVariableValuesDisplay([row]);
+                        }
+                    }
+                    refreshPlaybackSidebar() {
+                        if (this.globalPlayState === 1) {
+                            if (this.currentUIMode !== 'plot' || document.hidden ||
+                                document.body.classList.contains('sidebar-hidden') || document.body.classList.contains('annotation-sidebar-hidden')) return;
+                            const now = performance.now();
+                            if (now < (this._nextSidebarPaint || 0)) return;
+                            this._nextSidebarPaint = now + (this.isAndroidDevice && this.performanceModeEnabled ? 100 : 1000/15);
+                            this.updateEntryVariableValuesDisplay(this._entryVirtual?.playbackRows,true);
+                            return;
+                        }
+                        this.updateEntryVariableValuesDisplay();
+                    }
 
-                        this.entryList.querySelectorAll('.entry-item[data-index]').forEach(itemElement => {
-                            const index = Number(itemElement.dataset.index);
-                            const entry = this.entries[index];
-                            if (!entry)
-                                return;
+                    updateEntryVariableValuesDisplay(rows=this._entryVirtual?.mounted,visibleOnly=false) {
+                        if(this.deferCanvasSidebar('values'))return;
+                        if (this._entryVirtual?.scrolling || this._entryVirtual?.resizing) return;
+
+                        for (const row of rows || []) {
+                            if (visibleOnly && (row.slot<this._entryVirtual.visibleFirst || row.slot>this._entryVirtual.visibleLast)) continue;
+                            const entry = row.entry, itemElement = row.element?.firstElementChild;
+                            if (!entry || !itemElement) continue;
+                            if (row.styleDirty) {
+                                row.styleDirty=false;
+                                this.updateEntryColorDisplay(row.index,itemElement);
+                                if (!row.scalarUI && !entry.pointOnObject) this._entryVirtual.playbackRows.delete(row);
+                            }
+                            if (this.globalPlayState === 1 && entry.type !== 'variable' && entry.type !== 'constant' &&
+                                !(entry.pointOnObject && (entry.playState === 1 || entry._pointParameterDisplayDirty))) continue;
 
                             if (entry.type === 'variable' || entry.type === 'constant') {
-                                const displayValue = Number.isFinite(entry.value) ? entry.value.toFixed(4) : (Number.isNaN(entry.value) ? 'NaN' : '计算中...');
-
-                                if (entry.isEditableIndependent) {
-                                    const valueSpan = itemElement.querySelector('.entry-value');
-                                    if (valueSpan)
-                                        valueSpan.textContent = displayValue;
-                                } else {
-                                    const textDivs = itemElement.querySelectorAll('.entry-text-area div');
-                                    if (textDivs.length > 1) {
-                                        textDivs[1].innerHTML = Number.isFinite(entry.value) ? `→ ${entry.value.toPrecision(4)}` : (entry.compilationError ? `<span style="color: var(--text-color-error); font-size: 0.8em;">(${entry.compilationError})</span>` : '...');
+                                const ui=row.scalarUI;
+                                if (!ui) continue;
+                                if (!Object.is(ui.lastValue,entry.value) || ui.lastError!==entry.compilationError) {
+                                    const display=Number.isFinite(entry.value)
+                                        ? (entry.isEditableIndependent ? entry.value.toFixed(4) : entry.value.toPrecision(4))
+                                        : (entry.compilationError ? '('+entry.compilationError+')' : '...');
+                                    if (ui.text && ui.text.data!==display) {
+                                        if (this.isAndroidDevice && this.performanceModeEnabled && this.globalPlayState===1 && !ui.isolated) {
+                                            ui.value.parentElement.classList.add('arch-live-readout');
+                                            ui.isolated=true;
+                                        }
+                                        ui.text.data=display;
                                     }
+                                    if (Boolean(ui.lastError)!==Boolean(entry.compilationError))
+                                        ui.value?.classList.toggle('scalar-error',Boolean(entry.compilationError));
+                                    ui.lastValue=entry.value;
+                                    ui.lastError=entry.compilationError;
+                                }
+                                if (ui.isolated && this.globalPlayState!==1) {
+                                    ui.value.parentElement.classList.remove('arch-live-readout');
+                                    ui.isolated=false;
+                                }
+                                const playing=entry.playState===1;
+                                if (ui.icon && ui.playing!==playing) {
+                                    ui.playing=playing;
+                                    ui.icon.src=this.variablePlayIcon(playing);
+                                    itemElement.classList.toggle('arch-playing-variable',playing);
                                 }
 
                                 let varIndicatorColor = '';
@@ -22893,15 +23574,23 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                 } else if (entry.type === 'constant') {
                                     varIndicatorColor = 'var(--variable-indicator-dependent-color)';
                                 }
-                                itemElement.style.setProperty('--variable-indicator-color', varIndicatorColor);
+                                if (ui.indicator!==varIndicatorColor) {
+                                    ui.indicator=varIndicatorColor;
+                                    if (itemElement.style.getPropertyValue('--variable-indicator-color')!==varIndicatorColor)
+                                        itemElement.style.setProperty('--variable-indicator-color',varIndicatorColor);
+                                }
 
                                 if (entry.isEditableIndependent) {
-                                    const sliderContainer = itemElement.querySelector('.custom-slider-container');
-                                    if (sliderContainer && sliderContainer.sliderInstance) {
-                                        sliderContainer.sliderInstance.setValue(entry.value);
+                                    const sliderContainer = ui.slider;
+                                    const slider = sliderContainer?.sliderInstance;
+                                    if (slider && !slider.isDragging && slider.options.value !== entry.value) {
+                                        if (this.globalPlayState === 1) slider.paintPlaybackValue(entry.value);
+                                        else slider.setValue(entry.value);
                                     }
 
-                                    if (itemElement.classList.contains('expanded')) {
+                                    if (itemElement.classList.contains('expanded') &&
+                                        (row.shownMin !== entry.min || row.shownMax !== entry.max || row.shownStep !== entry.step)) {
+                                        row.shownMin=entry.min; row.shownMax=entry.max; row.shownStep=entry.step;
                                         const minSpan = itemElement.querySelector('.slider-min-value');
                                         const maxSpan = itemElement.querySelector('.slider-max-value');
                                         const stepSpan = itemElement.querySelector('.slider-step-value');
@@ -22920,6 +23609,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                             stepSpan.textContent = Number.isFinite(entry.step) ? entry.step.toFixed(propPrecision) : 'NaN';
                                     }
                                 }
+                                continue;
                             }
                             if (entry.type === 'geometry' && entry.geometryType === 'point' && entry.pointOnObject) {
                                 this.ensureObjectPointPlaybackDefaults(entry);
@@ -22933,7 +23623,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                 }
                                 const detail = itemElement.querySelector('.geometry-details');
                                 if (detail && detail.innerHTML !== (entry.detailsString || '')) detail.innerHTML = entry.detailsString || '';
-                                const sliderContainer = itemElement.querySelector(`#object-point-slider-${index}`);
+                                const sliderContainer = itemElement.querySelector(`#object-point-slider-${row.index}`);
                                 if (sliderContainer && sliderContainer.sliderInstance)
                                     sliderContainer.sliderInstance.setValue(entry.pointParamValue);
                                 if (itemElement.classList.contains('expanded')) {
@@ -22962,7 +23652,6 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                 }
                             }
                         }
-                        );
                     }
 
                     /* 开发索引 08.34 · 坐标轴、网格和几何图元共用数学到像素的变换。 */
@@ -23152,10 +23841,19 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         const oy = -this.offset3D.y;
                         const oz = -(this.offset3D.z || 0);
 
-                        this.pushBox(axesV, -b, oy, oz, b, oy, oz);
-                        this.pushBox(axesV, ox, -b, oz, ox, b, oz);
-                        this.pushBox(axesV, ox, oy, -b, ox, oy, b);
+                        // Each axis is a thin box with a solid cone at its positive end (inside the clipping cube).
+                        const axisRanges = [];
+                        const axis = (from, to, direction) => {
+                            const first = axesV.length / 6;
+                            this.pushBox(axesV, ...from, ...to);
+                            this.pushCone(axesV, to.map((v, i) => v - direction[i] * 0.6), direction, 0.6, 0.18);
+                            axisRanges.push([first, axesV.length / 6 - first]);
+                        };
+                        axis([-b, oy, oz], [b, oy, oz], [1, 0, 0]);
+                        axis([ox, -b, oz], [ox, b, oz], [0, 1, 0]);
+                        axis([ox, oy, -b], [ox, oy, b], [0, 0, 1]);
                         this.updateAuxiliary3DBuffer('axes', axesV, 6);
+                        this.cache3D.axes.ranges = axisRanges;
 
                         const tickV = []
                           , gridV = [];
@@ -23356,6 +24054,10 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         return arcs;
                     }
 
+                    getGeometrySnapTolerancePixels() {
+                        return 12 * this.geometryHitboxMultiplier;
+                    }
+
                     findCoordinateGridSnap(x, y, tolerancePixels, cssWidth, cssHeight) {
                         const grid = this.getCoordinateGridDefinition(cssWidth, cssHeight);
                         let best = null;
@@ -23528,20 +24230,62 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         const maxXMath = (cssWidth - offsetX) / this.scaleX;
                         const minYMath = (offsetY - cssHeight) / this.scaleY;
                         const maxYMath = offsetY / this.scaleY;
-                        const axisThicknessMath = 4.0 / this.scale;
-                        xVertices.push(...this.generateQuadVertices(minXMath - 1000 / this.scale, 0, maxXMath + 1000 / this.scale, 0, axisThicknessMath));
-                        yVertices.push(...this.generateQuadVertices(0, minYMath - 1000 / this.scale, 0, maxYMath + 1000 / this.scale, axisThicknessMath));
+                        const axisThicknessMath = 2.0 / this.scale; // 2 px (half of the former 4 px)
+                        // The positive ends get an arrowhead at the edge of the view while that axis is in view; the axis line
+                        // then stops inside the arrowhead.
+                        const xArrow = offsetY >= 0 && offsetY <= cssHeight ? this.axisArrowhead2D(cssWidth - 6, offsetY, 1, 0) : null;
+                        const yArrow = offsetX >= 0 && offsetX <= cssWidth ? this.axisArrowhead2D(offsetX, 6, 0, -1) : null;
+                        xVertices.push(...this.generateQuadVertices(minXMath - 1000 / this.scale, 0, xArrow ? xArrow.lineEnd[0] : maxXMath + 1000 / this.scale, 0, axisThicknessMath));
+                        yVertices.push(...this.generateQuadVertices(0, minYMath - 1000 / this.scale, 0, yArrow ? yArrow.lineEnd[1] : maxYMath + 1000 / this.scale, axisThicknessMath));
+                        if (xArrow) xVertices.push(...xArrow.vertices);
+                        if (yArrow) yVertices.push(...yArrow.vertices);
                         gl.bindBuffer(gl.ARRAY_BUFFER, this.lineVertexBuffer);
                         gl.enableVertexAttribArray(this.attributeLocations.vertexPosition);
                         gl.vertexAttribPointer(this.attributeLocations.vertexPosition, 2, gl.FLOAT, false, 0, 0);
-                        const xAxisColor = [1.0, 0.0, 0.0, 1.0];
-                        gl.uniform4fv(this.uniformLocations.color, xAxisColor);
-                        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(xVertices), gl.DYNAMIC_DRAW);
-                        gl.drawArrays(gl.TRIANGLES, 0, xVertices.length / 2);
-                        const yAxisColor = [0.0, 0.0, 1.0, 1.0];
-                        gl.uniform4fv(this.uniformLocations.color, yAxisColor);
-                        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(yVertices), gl.DYNAMIC_DRAW);
-                        gl.drawArrays(gl.TRIANGLES, 0, yVertices.length / 2);
+                        // Both 2D axes follow the theme: black on the light theme, white on the dark one.
+                        const axisColor = this.isDarkModeActive ? [1.0, 1.0, 1.0, 1.0] : [0.0, 0.0, 0.0, 1.0];
+                        gl.uniform4fv(this.uniformLocations.color, axisColor);
+                        const axes = xVertices.concat(yVertices);
+                        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(axes), gl.DYNAMIC_DRAW);
+                        gl.drawArrays(gl.TRIANGLES, 0, axes.length / 2);
+                    }
+
+                    // A filled arrowhead with slightly rounded corners, tip at screen point (tipX, tipY) pointing along the
+                    // screen direction (dirX, dirY). Returns triangle vertices and the point where the axis line should end,
+                    // both in mathematical coordinates.
+                    axisArrowhead2D(tipX, tipY, dirX, dirY, length = 15, halfWidth = 7, radius = 2.2) {
+                        const toMath = (x, y) => [(x - this.offset.x) / this.scaleX, (this.offset.y - y) / this.scaleY];
+                        const nx = -dirY, ny = dirX, baseX = tipX - dirX * length, baseY = tipY - dirY * length;
+                        const corners = [[tipX, tipY], [baseX + nx * halfWidth, baseY + ny * halfWidth], [baseX - nx * halfWidth, baseY - ny * halfWidth]];
+                        // Rounded triangle: the triangle shrunk by the corner radius about its incentre, grown back by arcs.
+                        const side = i => Math.hypot(corners[(i + 2) % 3][0] - corners[(i + 1) % 3][0], corners[(i + 2) % 3][1] - corners[(i + 1) % 3][1]);
+                        const a = side(0), b = side(1), c = side(2), perimeter = a + b + c;
+                        const incentre = [(a * corners[0][0] + b * corners[1][0] + c * corners[2][0]) / perimeter, (a * corners[0][1] + b * corners[1][1] + c * corners[2][1]) / perimeter];
+                        const area = Math.abs((corners[1][0] - corners[0][0]) * (corners[2][1] - corners[0][1]) - (corners[2][0] - corners[0][0]) * (corners[1][1] - corners[0][1])) / 2;
+                        const inradius = 2 * area / perimeter, r = Math.min(radius, inradius * 0.8), k = (inradius - r) / inradius;
+                        const inner = corners.map(([x, y]) => [incentre[0] + (x - incentre[0]) * k, incentre[1] + (y - incentre[1]) * k]);
+                        const outward = (p, q) => {
+                            let ex = q[0] - p[0], ey = q[1] - p[1];
+                            const len = Math.hypot(ex, ey) || 1;
+                            let ox = ey / len, oy = -ex / len;
+                            if ((p[0] + q[0]) / 2 * ox + (p[1] + q[1]) / 2 * oy < incentre[0] * ox + incentre[1] * oy) { ox = -ox; oy = -oy; }
+                            return Math.atan2(oy, ox);
+                        };
+                        const outline = [];
+                        for (let i = 0; i < 3; i++) {
+                            const previous = corners[(i + 2) % 3], current = corners[i], next = corners[(i + 1) % 3];
+                            const from = outward(previous, current);
+                            let turn = outward(current, next) - from;
+                            while (turn > Math.PI) turn -= 2 * Math.PI;
+                            while (turn <= -Math.PI) turn += 2 * Math.PI;
+                            for (let step = 0; step <= 6; step++) {
+                                const angle = from + turn * step / 6;
+                                outline.push([inner[i][0] + r * Math.cos(angle), inner[i][1] + r * Math.sin(angle)]);
+                            }
+                        }
+                        const vertices = [], centre = toMath(...incentre);
+                        for (let i = 0; i < outline.length; i++) vertices.push(...centre, ...toMath(...outline[i]), ...toMath(...outline[(i + 1) % outline.length]));
+                        return {vertices, lineEnd: toMath(baseX + dirX * 3, baseY + dirY * 3)};
                     }
 
                     drawOrigin2D(cssWidth, cssHeight) {}
@@ -23792,6 +24536,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                         const angle = (i / segments) * 2 * Math.PI;
                                         const next_x = cx + r * Math.cos(angle);
                                         const next_y = cy + r * Math.sin(angle);
+                                        if(ArchSpatial.circleFilled(entry))fillVertices.push(cx,cy,last_x,last_y,next_x,next_y);
                                         if (!pattern) {
                                             if (useQuads)
                                                 vertices.push(...this.generateQuadVertices(last_x, last_y, next_x, next_y, lineThicknessMath));
@@ -23835,6 +24580,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                     const segments = Math.max(2, Math.min(360, Math.floor(this.scale * radius * arcAngle / 1.5)));
                                     let last_x = center.x_val + radius * Math.cos(startAngle);
                                     let last_y = center.y_val + radius * Math.sin(startAngle);
+                                    const chordX=last_x, chordY=last_y, fillArc=ArchSpatial.interiorFilled(entry);
                                     let currentPatternDist = 0;
                                     const patterns = {
                                         'long': [20, 15],
@@ -23846,6 +24592,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                         const angle = startAngle + (i / segments) * arcAngle;
                                         const next_x = center.x_val + radius * Math.cos(angle);
                                         const next_y = center.y_val + radius * Math.sin(angle);
+                                        if(fillArc && i>1)fillVertices.push(chordX,chordY,last_x,last_y,next_x,next_y);
                                         if (!pattern) {
                                             if (useQuads)
                                                 vertices.push(...this.generateQuadVertices(last_x, last_y, next_x, next_y, lineThicknessMath));
@@ -23885,6 +24632,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                     if (!center || !a || !b || rotation === undefined)
                                         break;
                                     const segments = 200;
+                                    const fillEllipse=ArchSpatial.interiorFilled(entry);
                                     let last_pt = {
                                         x: center.x + a * Math.cos(rotation),
                                         y: center.y + a * Math.sin(rotation)
@@ -23904,6 +24652,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                             x: center.x + localX * Math.cos(rotation) - localY * Math.sin(rotation),
                                             y: center.y + localX * Math.sin(rotation) + localY * Math.cos(rotation)
                                         };
+                                        if(fillEllipse)fillVertices.push(center.x,center.y,last_pt.x,last_pt.y,pt.x,pt.y);
                                         if (!pattern) {
                                             if (useQuads)
                                                 vertices.push(...this.generateQuadVertices(last_pt.x, last_pt.y, pt.x, pt.y, lineThicknessMath));
@@ -23951,6 +24700,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                     } else if (entry.geometryType === 'ellipse') {
                                         const {a, b, rotation: angle, center} = entry;
                                         const segments = 200;
+                                        const fillEllipse=ArchSpatial.interiorFilled(entry);
                                         let last_pt = {
                                             x: center.x + a * Math.cos(angle),
                                             y: center.y + a * Math.sin(angle)
@@ -23970,6 +24720,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                                 x: center.x + localX * Math.cos(angle) - localY * Math.sin(angle),
                                                 y: center.y + localX * Math.sin(angle) + localY * Math.cos(angle)
                                             };
+                                            if(fillEllipse)fillVertices.push(center.x,center.y,last_pt.x,last_pt.y,pt.x,pt.y);
                                             if (!pattern) {
                                                 if (useQuads)
                                                     vertices.push(...this.generateQuadVertices(last_pt.x, last_pt.y, pt.x, pt.y, lineThicknessMath));
@@ -24127,8 +24878,9 @@ ${(entry.labelMode || 'name') === 'label' ? `
                             gl.bufferData(gl.ARRAY_BUFFER, entry.webglFillVertices, gl.DYNAMIC_DRAW);
                             gl.vertexAttribPointer(this.attributeLocations.vertexPosition, 2, gl.FLOAT, false, 0, 0);
                             gl.enableVertexAttribArray(this.attributeLocations.vertexPosition);
-                            const fillAlpha = 100 - 0.5 * (100 - finalColor.a);
-                            const fillColorArray = this.hsbToRgbaArray(finalColor.h, finalColor.s, finalColor.b, fillAlpha);
+                            const disk=ArchSpatial.canFillInterior(entry);
+                            const fillAlpha=disk?finalColor.a:100-0.5*(100-finalColor.a);
+                            const fillColorArray=this.hsbToRgbaArray(finalColor.h,finalColor.s,finalColor.b,fillAlpha,false,disk?ArchSpatial.circleFillOpacityScale:1);
                             gl.uniform4fv(this.uniformLocations.color, fillColorArray);
                             gl.drawArrays(gl.TRIANGLES, 0, entry.webglFillVertices.length / 2);
                         }
@@ -24616,14 +25368,42 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         return true;
                     }
 
+                    // Significant digits without trailing zeros; rounding noise next to larger coordinates reads as 0.
+                    formatSignificant(value, digits, scale=Math.abs(value)) {
+                        if (!Number.isFinite(value)) return String(value);
+                        if (Math.abs(value) < 1e-12 * Math.max(1, scale)) return '0';
+                        const rounded = Number(value.toPrecision(digits));
+                        return String(Object.is(rounded, -0) ? 0 : rounded);
+                    }
+
+                    // A point label: nothing, the name or the custom label, followed by the coordinates (4 significant
+                    // digits) when the point shows them.
+                    // While a point is dragged its label always shows, with the coordinates (and, for a 2D point on an
+                    // object, the parameter), even when the label or the coordinates are switched off.
+                    pointLabelText(entry, coordinates) {
+                        const dragged = this.isDraggedPointLabel(entry);
+                        const mode = entry.labelMode || 'name';
+                        const text = mode === 'none' ? (dragged ? entry.name || '' : '') : mode === 'label' ? (entry.labelText || '') : (entry.name || '');
+                        if (!(entry.showCoordinates || dragged) || !coordinates?.length || !coordinates.every(Number.isFinite)) return text;
+                        const scale = Math.max(...coordinates.map(Math.abs));
+                        const parameter = dragged && !this.is3DMode && entry.pointOnObject && Number.isFinite(entry.pointParamValue)
+                            ? ', 参数 = ' + this.formatSignificant(entry.pointParamValue, 4) : '';
+                        return text + '(' + coordinates.map(value => this.formatSignificant(value, 4, scale)).join(', ') + ')' + parameter;
+                    }
+
+                    isDraggedPointLabel(entry) {
+                        if (!entry) return false;
+                        if (this.is3DMode) return typeof ArchSpatialUI === 'object' && ArchSpatialUI.draggedPoint?.(this) === entry;
+                        return this.draggingPoint && this.pointDragMoved === true && this.entries[this.selectedPointIndex] === entry;
+                    }
+
                     drawGeometryPointLabelGL(entry, cssWidth, cssHeight) {
-                        if (!this.showPointLabels || !this.isGeometryPointMarker(entry) || !entry.isMeaningful ||
+                        if ((!this.showPointLabels && !this.isDraggedPointLabel(entry)) || !this.isGeometryPointMarker(entry) || !entry.isMeaningful ||
                             !Number.isFinite(entry.x_val) || !Number.isFinite(entry.y_val) ||
                             this.isHiddenByCheckbox(entry) || !this.getEffectiveVisibility(entry)) return true;
                         if (!this.isEntryInRenderedFrame(entry)) return true;
-                        const mode = entry.labelMode || 'name';
-                        const text = mode === 'label' ? (entry.labelText || '') : entry.name;
-                        if (mode === 'none' || !text) return true;
+                        const text = this.pointLabelText(entry, [entry.x_val, entry.y_val]);
+                        if (!text) return true;
                         const x = this.offset.x + entry.x_val * this.scaleX;
                         const y = this.offset.y - entry.y_val * this.scaleY;
                         if (!(x > -50 && x < cssWidth + 50 && y > -50 && y < cssHeight + 50)) return true;
@@ -24702,7 +25482,8 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         gl.useProgram(this.shaderProgramLines);
                     }
 
-                    paintAnnotationText(ctx, text, smart, x, y, fontSize, color, boxWidth) {
+                    paintAnnotationText(ctx, text, smart, x, y, fontSize, color, boxWidth, annotation=null) {
+
                         ctx.textBaseline = 'top';
                         ctx.textAlign = 'left';
                         if (smart) {
@@ -24807,7 +25588,8 @@ ${(entry.labelMode || 'name') === 'label' ? `
                     }
 
                     drawGeometryLabels(cssWidth, cssHeight, onlyEntry=null) {
-                        if (!this.showPointLabels)
+                        const draggedOnly = !this.showPointLabels;
+                        if (draggedOnly && !(onlyEntry ? this.isDraggedPointLabel(onlyEntry) : this.draggingPoint))
                             return;
                         const dpr = window.devicePixelRatio || 1;
                         this.axisCtx.save();
@@ -24817,7 +25599,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         this.axisCtx.font = "20px 'HarmonyOS_SC', Arial";
 
                         const pointEntries = (onlyEntry ? [onlyEntry] : this.entries).filter(e => {
-                            if (!this.isGeometryPointMarker(e) || !e.isMeaningful) return false;
+                            if (!this.isGeometryPointMarker(e) || !e.isMeaningful || (draggedOnly && !this.isDraggedPointLabel(e))) return false;
                             const isFrameVisible = this.isEntryInRenderedFrame(e);
 
                             if (this.isHiddenByCheckbox(e))
@@ -24832,10 +25614,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                             const screenX = this.offset.x + entry.x_val * this.scaleX;
                             const screenY = this.offset.y - entry.y_val * this.scaleY;
 
-                            const labelMode = entry.labelMode || 'name';
-                            if (labelMode === 'none')
-                                continue;
-                            const labelText = labelMode === 'label' ? (entry.labelText || '') : entry.name;
+                            const labelText = this.pointLabelText(entry, [entry.x_val, entry.y_val]);
                             if (!labelText)
                                 continue;
 
@@ -25216,17 +25995,71 @@ ${(entry.labelMode || 'name') === 'label' ? `
                             if (!Number.isSafeInteger(object.creationOrder) || object.creationOrder<1)
                                 object.creationOrder=this._nextCreationOrder=(this._nextCreationOrder || 1)+1;
                             this._nextCreationOrder=Math.max(this._nextCreationOrder || 1,object.creationOrder+1);
-                            if (this._sceneDrawSources?.[i]!==object || this._sceneDrawNumbers?.[i]!==object.creationOrder) changed=true;
+                            if (this._sceneDrawSources?.[i]!==object || this._sceneDrawNumbers?.[i]!==object.creationOrder ||
+                                this._sceneDrawSidebar?.[i]!==object.sidebarOrder) changed=true;
                         }
                         if (changed) {
                             const objects = [...entries, ...annotations];
                             this._sceneEntryCount = entries.length;
                             this._sceneDrawSources=objects;
                             this._sceneDrawNumbers=objects.map(object=>object.creationOrder);
+                            this._sceneDrawSidebar=objects.map(object=>object.sidebarOrder);
+                            // Once entries have been reordered in the sidebar, they take the creation-order slots
+                            // of the entries in sidebar order, so dragging an entry changes where it is drawn while
+                            // annotations keep their places between them. creationOrder itself never changes.
+                            const sidebarRank = entry => Number.isSafeInteger(entry.sidebarOrder) && entry.sidebarOrder>=0 ? entry.sidebarOrder : Number.MAX_SAFE_INTEGER;
+                            const slot = new Map();
+                            if (entries.some(entry=>sidebarRank(entry)!==Number.MAX_SAFE_INTEGER)) {
+                                const numbers = entries.map(entry=>entry.creationOrder).sort((a,b)=>a-b);
+                                entries.map((entry,index)=>({entry,index}))
+                                    .sort((a,b)=>sidebarRank(a.entry)-sidebarRank(b.entry) || a.index-b.index)
+                                    .forEach(({entry},k)=>slot.set(entry,numbers[k]));
+                            }
+                            const key = object => slot.get(object) ?? object.creationOrder;
+                            this._sceneDrawCustom = slot.size>0;
                             this._sceneDrawOrder=objects.map((object,index)=>({object,index,kind:index<entries.length?'entry':'annotation'}))
-                                .sort((a,b)=>a.object.creationOrder-b.object.creationOrder);
+                                .sort((a,b)=>key(a.object)-key(b.object));
+                            this._sceneDrawPosition=new Map(this._sceneDrawOrder.map((item,position)=>[item.object,position]));
                         }
                         return this._sceneDrawOrder;
+                    }
+
+                    // All 3D objects share one depth buffer, so coplanar objects (for example several objects in
+                    // the xy plane and the grid) fight for the same depth. Each drawn object is offset a little
+                    // towards +x,+y,+z by drawing order. The step is the same for every layer: 1% of the plot-box
+                    // edge divided by the object count (plus one layer for previews), or the smallest step the
+                    // GPU still separates reliably when that is smaller, so nothing moves more than 1% of the edge.
+                    // With ordered drawing the layers follow the sidebar order, otherwise the order of creation.
+                    computeSceneLayers3D(viewHeight = this.canvas?.height) {
+                        const gl = this.gl, shift = new Map(), drawn = [];
+                        for (const item of this.getSceneDrawOrder()) {
+                            if (item.kind !== 'entry') continue;
+                            const entry = item.object;
+                            if (!this.isSceneEntryVisible(entry)) continue;
+                            // Fully transparent objects draw nothing and take no layer.
+                            const color = entry.color;
+                            if (color && this.hsbToRgbaArray(color.h, color.s, color.b, color.a)[3] <= 0) continue;
+                            const core = entry.visible && !this.webglMeshArchive?.hides(entry) &&
+                                (this.cache3D.meshes.has(item.index) || this.cache3D.lines.has(item.index));
+                            if (core || ArchSpatialView.drawsEntry(this, entry)) drawn.push(entry);
+                        }
+                        if (!this.orderedDrawingEnabled && this._sceneDrawCustom) drawn.sort((a,b)=>a.creationOrder-b.creationOrder);
+                        if (this._depthBitsContext !== gl) {
+                            this._depthBitsContext = gl;
+                            this._depthBits3D = Number(gl?.getParameter(gl.DEPTH_BITS)) || 16;
+                        }
+                        const edge = 2 * this.bounds3D, budget = 0.01 * edge;
+                        const near = this.get3DNearPlane(), far = this.camera3D.rho + this.bounds3D * Math.sqrt(3);
+                        // Depth resolution at the far side of the box, with a wide margin for interpolation error.
+                        const quantized = 16 * far * far / (near * 2 ** this._depthBits3D);
+                        // Rasterizers snap vertices to a sub-pixel grid, which tilts each triangle's depth slightly.
+                        // On oblique views that error is a few hundredths of a pixel at the far side of the box
+                        // (measured on SwiftShader at 60-80 degrees), so layers are kept 0.05 pixel apart.
+                        const pixel = 2 * far * Math.tan(this.get3DFieldOfView() / 2) / Math.max(1, viewHeight || 1);
+                        const resolvable = Math.max(quantized, 0.05 * pixel, 1e-5 * edge);
+                        const step = Math.min(budget / (drawn.length + 1), resolvable);
+                        drawn.forEach((entry, i) => shift.set(entry, (i + 1) * step));
+                        return {shift, step, top: (drawn.length + 1) * step};
                     }
 
                     getAsyncRenderedFrame() {
@@ -25245,6 +26078,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                     }
 
                     isSceneEntryVisible(entry) {
+                        if(entry.type==='point_list' && (entry.listDimension===3)!==this.is3DMode && !this.overlayDrawingEnabled)return false;
                         if (this.isHiddenByCheckbox(entry)) return false;
                         if (!this.isEntryInRenderedFrame(entry)) return false;
                         return this.getEffectiveVisibility(entry) || (entry.type==='geometry' ? this.showHiddenGeo : this.showHiddenMath);
@@ -25338,7 +26172,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         const cached=!drawPackets && !capture && !interacting &&
                             (this.isTransformingCache || ((this.isPanning || this.dragging || this.isSmoothPanningActive) && this.isUsingPanOptimization));
                         const background=capture ? '' : getComputedStyle(document.documentElement).getPropertyValue('--canvas-bg-color').trim();
-                        const gridKey=!capture && !geometry && !plots && !hasPackets ? this.gridBufferKey(width,height,dpr,background) : null;
+                        const gridKey=!capture && !geometry && !plots && !hasPackets && !ArchKeyboardPreview.active ? this.gridBufferKey(width,height,dpr,background) : null;
                         const reuseGrid=gridKey !== null && gridKey === this._gridBufferKey;
                         this._gridBufferKey=null;
                         ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
@@ -25376,6 +26210,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                 if (this._implicitDisplayEntries?.length) this.drawImplicitGL(width,height);
                             }
                             if (capture) return;
+                            ArchKeyboardPreview.draw2D(width,height);
                             if (geometry && !drawPackets) this.plotAllGeometryGL(width,height,false,false);
                             // Tick text used to be the bottom of the 2D overlay. Submit it
                             // after all base-layer GL geometry, before any overlay content.
@@ -25552,7 +26387,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                             }
                             // The preserved plot buffer can serve repeated overlay-only updates when the plot contains only the grid and axes.
                             const blankGrid = this.gridStyle === 'hidden' && !this.showAxes;
-                            const gridKey = !objectsOnly && !capture && lastMain < 0 ? this.gridBufferKey(width,height,dpr,'ordered') : null;
+                            const gridKey = !objectsOnly && !capture && lastMain < 0 && !ArchKeyboardPreview.active ? this.gridBufferKey(width,height,dpr,'ordered') : null;
                             const reuseGrid = gridKey !== null && gridKey === this._gridBufferKey;
                             this._gridBufferKey = null;
                             if (!reuseGrid) {
@@ -25680,7 +26515,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                 if (!['function','geometry','point_list'].includes(object.type)) continue;
                                 if (object.type==='geometry' && !object.isMeaningful) continue;
                                 const polygon=object.type==='geometry'&&['polygon','polyeq'].includes(object.geometryType);
-                                const pointLabel=this.showPointLabels && object.type==='geometry'&&['point','midpoint','intersect','rotate','reflect','translate'].includes(object.geometryType);
+                                const pointLabel=(this.showPointLabels || this.isDraggedPointLabel(object)) && object.type==='geometry'&&['point','midpoint','intersect','rotate','reflect','translate'].includes(object.geometryType);
                                 const measurement=object.type==='geometry'&&['length','area','angle'].includes(object.geometryType);
                                 if (polygon) {
                                     gpu('main');
@@ -25701,6 +26536,10 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                     begin2D(); this.drawGeometryLabels(width,height,object);
                                 }
                                 if (measurement && !this.drawMeasurementGL(object,width,height)) { begin2D(); this.drawMeasurements(width,height,object); }
+                            }
+                            if (!capture && !objectsOnly && ArchKeyboardPreview.active) {
+                                gpu('main');
+                                ArchKeyboardPreview.draw2D(width,height);
                             }
                             if (hasLivePen) {
                                 gpu('pen'); this.drawPenStrokesGL(); this.plotPenAnnotationsGL(width,height,null,true);
@@ -25864,7 +26703,8 @@ ${(entry.labelMode || 'name') === 'label' ? `
                             gl.vertexAttribPointer(this.attributeLocations.vertexPosition, 2, gl.FLOAT, false, 0, 0);
                             gl.enableVertexAttribArray(this.attributeLocations.vertexPosition);
                             gl.uniform4fv(this.uniformLocations.color, this.hsbToRgbaArray(entry.color.h, entry.color.s, entry.color.b, entry.color.a, !!entry.statisticsRegressionId));
-                            gl._archStrokeWidth = mode===gl.TRIANGLES ? (batch.thickness || 0) : 0;
+                            // Fill triangles are marked -1 so a worker packet never mistakes them for a stroke.
+                            gl._archStrokeWidth = mode===gl.TRIANGLES ? (batch.thickness || -1) : 0;
                             gl.drawArrays(mode, 0, batch.length / 2);
                             gl._archStrokeWidth = 0;
                         }
@@ -25987,34 +26827,9 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                         rgba = this.hsbToRgbaArray(annotation.color.h, annotation.color.s, annotation.color.b, annotation.color.a, this.currentUIMode !== 'statistics');
                                     }
                                     const colorRgbaString = `rgba(${rgba[0] * 255},${rgba[1] * 255},${rgba[2] * 255},${rgba[3]})`;
-                                    ctx.textBaseline = 'top';
-                                    if (annotation.content.startsWith('<smart>')) {
-                                        const processedText = this._processSmartTextLogic(annotation.content);
-                                        this._drawSmartText(ctx, processedText, screenX, screenY, pixelFontSize, colorRgbaString, boxWidth);
-                                    } else {
-                                        ctx.font = `${pixelFontSize}px 'HarmonyOS_SC', Arial`;
-                                        ctx.fillStyle = colorRgbaString;
-                                        const lineHeight = pixelFontSize * 1.2;
-                                        let currentY = screenY;
-                                        const paragraphs = annotation.content.split('\\n');
-                                        paragraphs.forEach(paragraph => {
-                                            let currentLine = '';
-                                            for (let i = 0; i < paragraph.length; i++) {
-                                                const char = paragraph[i];
-                                                const testLine = currentLine + char;
-                                                const metrics = ctx.measureText(testLine);
-                                                if (metrics.width > boxWidth && i > 0) {
-                                                    ctx.fillText(currentLine, screenX, currentY);
-                                                    currentY += lineHeight;
-                                                    currentLine = char;
-                                                } else
-                                                    currentLine = testLine;
-                                            }
-                                            ctx.fillText(currentLine, screenX, currentY);
-                                            currentY += lineHeight;
-                                        }
-                                        );
-                                    }
+                                    const smart = annotation.content.startsWith('<smart>');
+                                    const text = smart ? this._processSmartTextLogic(annotation.content) : annotation.content;
+                                    this.paintAnnotationText(ctx,text,smart,screenX,screenY,pixelFontSize,colorRgbaString,boxWidth,annotation);
                                     ctx.restore();
                                 } else if (annotation.type === 'image' || annotation.type === 'pdf') {
                                     if (annotation.img) {
@@ -27680,7 +28495,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                      * 同步精度和惯性标签，控制批注编辑权限及模式切换。
                      */
                     updatePrecisionLabels() {
-                        this.explicitPrecisionValueSpan.textContent = `值: ${parseFloat(this.explicitPrecisionSlider.options.value).toFixed(2)}`;
+                        this.explicitPrecisionValueSpan.textContent = `值: ${parseFloat(this.explicitPrecisionSlider.options.value).toFixed(1)}`;
                         this.implicitPrecisionValueSpan.textContent = `值: ${parseFloat(this.implicitPrecisionSlider.options.value).toFixed(1)}`;
                     }
 
@@ -27689,8 +28504,8 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         this.tmaxValueSpan.textContent = this.tmax.toFixed(4);
                     }
 
-                    updatePreferredColorValueLabel() {
-                        this.preferredColorValueSpan.textContent = `值: ${this.preferredColorValue}`;
+                    updatePreferredColorValueLabel(value = this.preferredColorValue) {
+                        this.preferredColorValueSpan.textContent = `值: ${value}`;
                     }
 
                     updateIntegralPrecisionLabel() {
@@ -27715,16 +28530,112 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         return ['statistics', 'code'].includes(this.currentUIMode) || !!this.geometryInteractionState?.active;
                     }
 
+                    // Statistics, code and an active 2D construction suspend object editing without changing the mode.
+                    operationDimension(dim) {
+                        return dim === '2d' || dim === '3d' ? dim : (this.is3DMode ? '3d' : '2d');
+                    }
+
+                    getOperationMode(dim) {
+                        return this.operationDimension(dim) === '3d' ? this.operationMode3D : this.operationMode2D;
+                    }
+
+                    // The previous single switch: on unless the mode is the most restricted one.
+                    isOperationEditingEnabled(dim) {
+                        dim = this.operationDimension(dim);
+                        return this.getOperationMode(dim) !== ArchOperationModes.off[dim];
+                    }
+
+                    setOperationMode(mode, dim) {
+                        dim = this.operationDimension(dim);
+                        const key = ArchOperationModes.normalize(dim, mode);
+                        if (dim === '3d') this.operationMode3D = key;
+                        else this.operationMode2D = key;
+                        this.applyOperationModeRestrictions();
+                        this.updateAnnotationEditIcon?.();
+                        this.updateAnnotationEditMenu?.();
+                        this.requestDraw();
+                        return key;
+                    }
+
+                    cycleOperationMode() {
+                        if (this.isAnnotationEditingBlocked())
+                            return;
+                        const dim = this.operationDimension();
+                        const key = this.setOperationMode(ArchOperationModes.next(dim, this.getOperationMode(dim)), dim);
+                        this.showTopPrompt?.(ArchOperationModes.summary(dim, key), false, 2200);
+                    }
+
+                    // Drop selections and gestures the current mode no longer allows.
+                    applyOperationModeRestrictions() {
+                        if (!this.canEditAnnotations() && this.selectedAnnotationIndex !== -1) {
+                            this.selectedAnnotationIndex = -1;
+                            if (this.annotationInteraction) this.annotationInteraction.type = null;
+                        }
+                        if (!this.canEditGeometry()) {
+                            if (this.draggingPoint) {
+                                this.draggingPoint = false;
+                                this.selectedPointIndex = -1;
+                            }
+                            this.setPlotHoverObject?.(null);
+                            if (this.geometryHoverObject) this.geometryHoverObject = null;
+                        }
+                        if (this.selectionState?.active && !this.canEditGeometry() && !this.canEditAnnotations())
+                            this.clearSelection();
+                        if (this.is3DMode && this.isDragging3D && this.dragMode3D === 'pan' && !this.canPan3D())
+                            this.dragMode3D = 'rotate';
+                    }
+
+                    // The status-pill button names the view it switches to.
+                    syncDimensionToggle() {
+                        const button = document.getElementById('dimension-toggle-btn');
+                        if (!button)
+                            return;
+                        const target = this.is3DMode ? '二维' : '三维';
+                        const label = button.querySelector('#dimension-toggle-label');
+                        if (label)
+                            label.textContent = this.is3DMode ? '2D' : '3D';
+                        button.title = '切换到' + target + '视图';
+                        button.setAttribute('aria-label', '切换到' + target + '视图');
+                    }
+
+                    // 2D: function taps and geometry editing go together; 3D: picking and dragging objects.
+                    canEditGeometry() {
+                        if (this.isAnnotationEditingBlocked()) return false;
+                        return this.is3DMode ? ['all', 'select'].includes(this.operationMode3D) : ['all', 'geometry'].includes(this.operationMode2D);
+                    }
+
                     canEditAnnotations() {
-                        return this.isAnnotationEditingEnabled && !this.isAnnotationEditingBlocked();
+                        return !this.is3DMode && !this.isAnnotationEditingBlocked() && ['all', 'annotation'].includes(this.operationMode2D);
+                    }
+
+                    canPan3D() {
+                        return ['all', 'pan'].includes(this.operationMode3D);
+                    }
+
+                    // Portrait layouts (phone, foldable, large screen) hide the status pill; the 3D
+                    // plot and geometry views still show it, so the copy is only needed elsewhere.
+                    syncOperationModeControl() {
+                        const toggle = document.getElementById('top-right-menu-toggle');
+                        if (!toggle)
+                            return;
+                        // Phone layout (the sidebar spans the full width): the switch always sits at the bottom of the
+                        // top-right pill, below AI, and leaves the bottom-right status pill. Foldable and large
+                        // screens keep it in the status pill whenever that pill is shown (3D plot/geometry).
+                        const phone = !!this.isPortraitMode && window.innerWidth <= 550;
+                        const shown = !!this.isPortraitMode && !['file', 'about'].includes(this.currentUIMode) &&
+                            (phone || !(this.is3DMode && ['plot', 'geometry'].includes(this.currentUIMode)));
+                        document.body.classList.toggle('mode-control-top', shown);
+                        if (toggle.classList.contains('has-mode-control') === shown)
+                            return;
+                        toggle.classList.toggle('has-mode-control', shown);
+                        for (const control of document.querySelectorAll('#top-right-mode-btn, #top-right-menu-dropdown .trm-folded .trm-mode-icon'))
+                            control.hidden = !shown;
+                        this.refreshTopRightMenuLayout?.();
                     }
 
                     updateAnnotationEditingAvailability() {
                         const blocked = this.isAnnotationEditingBlocked();
                         if (blocked) {
-                            if (this.annotationEditingBackup == null)
-                                this.annotationEditingBackup = this.isAnnotationEditingEnabled;
-                            this.isAnnotationEditingEnabled = false;
                             if (this.selectionState?.active)
                                 this.clearSelection();
                             this.selectedAnnotationIndex = -1;
@@ -27734,18 +28645,16 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                 this.annotationState.isDrawing = false;
                             if (this.annotationMenu)
                                 this.annotationMenu.classList.remove('open');
-                        } else if (this.annotationEditingBackup != null) {
-                            this.isAnnotationEditingEnabled = this.annotationEditingBackup;
-                            this.annotationEditingBackup = null;
                         }
                         document.body.dataset.annotationEditingBlocked = String(blocked);
-                        for (const id of ['var-lock-btn', 'anno-split-left', 'anno-split-right']) {
+                        for (const id of ['var-lock-btn', 'top-right-mode-btn', 'anno-split-right']) {
                             const button = document.getElementById(id);
                             if (button)
-                                button.setAttribute('aria-disabled', String(blocked && !(id === 'var-lock-btn' && this.is3DMode)));
+                                button.setAttribute('aria-disabled',String(blocked));
                         }
                         if (this.updateAnnotationEditIcon)
                             this.updateAnnotationEditIcon();
+                        ArchSpatialUI.syncEditControl(this);
                     }
 
                     enterAnnotationMode(returnMode=null) {
@@ -28024,6 +28933,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                                 a: 0
                                             }
                                         };
+                                        this.pushSnapshot();
                                         this.annotations.push(imageAnnotation);
                                         this.requestDraw();
                                     }
@@ -28074,6 +28984,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                                 pdfAnnotation.height = defaultWidth * aspectRatio;
                                             }
 
+                                            this.pushSnapshot();
                                             this.annotations.push(pdfAnnotation);
                                             this.requestDraw();
                                         }
@@ -28120,6 +29031,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                     }
                                     );
 
+                                    this.pushSnapshot();
                                     this.annotations.push(audioAnnotation);
                                     this.requestDraw();
                                 }
@@ -28450,6 +29362,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                 a: 100
                             }
                         };
+                        this.pushSnapshot();
                         this.annotations.push(checkbox);
                         this.requestDraw();
                     }
@@ -28593,38 +29506,9 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                 }
                                 const colorRgbaString = `rgba(${rgba[0] * 255},${rgba[1] * 255},${rgba[2] * 255},${rgba[3]})`;
 
-                                ctx.textBaseline = 'top';
-
-                                if (annotation.content.startsWith('<smart>')) {
-                                    const processedText = this._processSmartTextLogic(annotation.content);
-                                    this._drawSmartText(ctx, processedText, screenX, screenY, pixelFontSize, colorRgbaString, boxWidth);
-                                } else {
-                                    ctx.font = `${pixelFontSize}px 'HarmonyOS_SC', Arial`;
-                                    ctx.fillStyle = colorRgbaString;
-                                    const textContent = annotation.content;
-                                    const lineHeight = pixelFontSize * 1.2;
-                                    let currentY = screenY;
-
-                                    const paragraphs = annotation.content.split('\\n');
-                                    paragraphs.forEach(paragraph => {
-                                        let currentLine = '';
-                                        for (let i = 0; i < paragraph.length; i++) {
-                                            const char = paragraph[i];
-                                            const testLine = currentLine + char;
-                                            const metrics = ctx.measureText(testLine);
-                                            if (metrics.width > boxWidth && i > 0) {
-                                                ctx.fillText(currentLine, screenX, currentY);
-                                                currentY += lineHeight;
-                                                currentLine = char;
-                                            } else {
-                                                currentLine = testLine;
-                                            }
-                                        }
-                                        ctx.fillText(currentLine, screenX, currentY);
-                                        currentY += lineHeight;
-                                    }
-                                    );
-                                }
+                                const smart = annotation.content.startsWith('<smart>');
+                                const text = smart ? this._processSmartTextLogic(annotation.content) : annotation.content;
+                                this.paintAnnotationText(ctx,text,smart,screenX,screenY,pixelFontSize,colorRgbaString,boxWidth,annotation);
 
                                 ctx.restore();
                             } else if (annotation.type === 'image' || annotation.type === 'pdf') {
@@ -29176,7 +30060,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         if (annoSwatchesGrid) {
                             let gridHtml = '';
                             const targetColor = isEditing ? annotation.color : this.annotationState.pen.color;
-                            PRESET_SWATCHES.forEach( (swatch, sIdx) => {
+                            this.paletteSwatches.forEach( (swatch, sIdx) => {
                                 const isActive = (targetColor.h === swatch.h && targetColor.s === swatch.s && targetColor.b === swatch.b && targetColor.a === swatch.a);
                                 const colorHex = this.hsbToHex(swatch.h, swatch.s, swatch.b, false);
                                 gridHtml += `<div class="swatch-item ${isActive ? 'active' : ''}" style="background-color: ${colorHex}" data-anno-swatch-idx="${sIdx}"></div>`;
@@ -29239,6 +30123,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                 this.annotationDeleteBtn.style.display = 'flex';
 
                                 this.annotationDeleteBtn.onclick = () => {
+                                    this.pushSnapshot();
                                     this.annotations.splice(this.selectedAnnotationIndex, 1);
                                     this.annotationBatchesDirty = true;
                                     this.annotationLayerDirty = true;
@@ -29515,6 +30400,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                             if (annotation.type === 'audio' && annotation.audioElem) {
                                 annotation.audioElem.pause();
                             }
+                            this.pushSnapshot();
                             this.annotations.splice(this.selectedAnnotationIndex, 1);
                             this.annotationBatchesDirty = true;
                             this.annotationLayerDirty = true;
@@ -29526,7 +30412,8 @@ ${(entry.labelMode || 'name') === 'label' ? `
 
                         this.annotationEditTextBtn.onclick = () => {
                             const newText = prompt("编辑文本:", annotation.content);
-                            if (newText !== null) {
+                            if (newText !== null && newText !== annotation.content) {
+                                this.pushSnapshot();
                                 annotation.content = newText;
                                 this.requestDraw();
                             }
@@ -30070,12 +30957,14 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         const pageBackground = colored ? `hsl(${hue}, ${Math.min(saturation,6)}%, ${dark ? 48 : 75}%)` : '#c0c0c0';
                         root.style.setProperty('--keyboard-page-active-bg',pageBackground);
                         root.style.setProperty('--keyboard-page-active-text',this.getAutoContrastStyle(pageBackground).color);
-                        const accent = getComputedStyle(root).getPropertyValue('--text-color-accent').trim();
-                        for (const [role,fallback] of [['navigation',dark ? '#3675b8' : '#1e90ff'],['action',dark ? '#8b3a3a' : '#ff6347']]) {
-                            const background = role === 'action' ? fallback : (colored ? accent : fallback), ink = this.getAutoContrastStyle(background);
-                            root.style.setProperty(`--keyboard-${role}-bg`,background);
-                            root.style.setProperty(`--keyboard-${role}-text`,ink.color);
-                            root.style.setProperty(`--keyboard-${role}-icon-filter`,ink.filter);
+                        // Arrows, delete, enter, paste and shift share one slightly darker grey (tinted with the theme colour
+                        // when there is one); their icons are black on the light theme and white on the dark one.
+                        const functionBackground = colored ? `hsl(${hue}, ${Math.min(saturation,10)}%, ${dark ? 40 : 79}%)` : (dark ? '#5c5c5c' : '#cbcbcb');
+                        const functionInk = this.getAutoContrastStyle(functionBackground);
+                        for (const role of ['navigation','action','function']) {
+                            root.style.setProperty(`--keyboard-${role}-bg`,functionBackground);
+                            root.style.setProperty(`--keyboard-${role}-text`,functionInk.color);
+                            root.style.setProperty(`--keyboard-${role}-icon-filter`,functionInk.filter);
                         }
                         const panel = this.cssColorToRgbaArray(getComputedStyle(root).getPropertyValue('--sidebar-bg-color').trim());
                         root.style.setProperty('--sidebar-solid-bg-color',`rgb(${panel.slice(0,3).map(value=>Math.round(value*255)).join(',')})`);
@@ -30368,6 +31257,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         this._executionControlsTimer = null;
                         const input = document.getElementById('global-script-input');
                         const scriptRunning = this.isGlobalScriptRunning();
+                        this.syncSidebarMathPlayback(scriptRunning);
                         const stopping = scriptRunning || !!this.traceState.active;
                         const visible = stopping || !!input.value.trim();
                         const button = document.getElementById('top-right-script-btn');
@@ -30594,6 +31484,8 @@ ${(entry.labelMode || 'name') === 'label' ? `
 
                         if (this._sidebarTextDark !== this.isDarkModeActive) {
                             this._sidebarTextDark = this.isDarkModeActive;
+                            const expanded=this.entries.filter(o=>o.expanded);
+                            if(expanded.length)this.updateEntryList({rows:expanded,onlyRows:true});
                             for (const row of this._entryVirtual?.rows || []) {
                                 if (row.entry?.type === 'text') this.syncStyleParameterDisplay(row.entry);
                             }
@@ -30648,7 +31540,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                             this._fpsCounting = isFpsCounting;
                             if (!isFpsCounting && this.frameCounter > 0 && now > this.lastFPSUpdateTime) {
                                 this.fps = this.frameCounter * 1000 / (now - this.lastFPSUpdateTime);
-                                if (!this._expressionParsingSources?.size && !this._asyncDrawing?.active) this.fpsDisplay.textContent = `FPS: ${this.fps.toFixed(0)}`;
+                                if (this.showFpsLabel) this.fpsDisplay.textContent = `FPS: ${this.fps.toFixed(0)}`;
                             }
                             this.frameCounter = 0;
                             this.lastFPSUpdateTime = now;
@@ -30657,12 +31549,12 @@ ${(entry.labelMode || 'name') === 'label' ? `
                             this.frameCounter++;
                             if (now - this.lastFPSUpdateTime >= 250) {
                                 this.fps = (this.frameCounter / (now - this.lastFPSUpdateTime)) * 1000;
-                                if (!this._expressionParsingSources?.size && !this._asyncDrawing?.active) this.fpsDisplay.textContent = `FPS: ${this.fps.toFixed(0)}`;
+                                if (this.showFpsLabel) this.fpsDisplay.textContent = `FPS: ${this.fps.toFixed(0)}`;
                                 this.lastFPSUpdateTime = now;
                                 this.frameCounter = 0;
                             }
-                        } else if (now >= (this._fpsVisibleUntil || 0) && this.fpsDisplay.textContent !== 'FPS: --') {
-                            if (!this._expressionParsingSources?.size && !this._asyncDrawing?.active) this.fpsDisplay.textContent = 'FPS: --';
+                        } else if (this.showFpsLabel && now >= (this._fpsVisibleUntil || 0) && this.fpsDisplay.textContent !== 'FPS: --') {
+                            this.fpsDisplay.textContent = 'FPS: --';
                         }
                         let animatedVarsChanged = false;
 
@@ -30701,7 +31593,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                     if (entry.playState === 1) {
                                         entry.playState = 0;
                                         this.updateGlobalPlayState();
-                                        this.updateEntryList();
+                                        this.refreshPlaybackControl(entry);
                                     }
                                     return;
                                 }
@@ -30714,7 +31606,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                 if (!Number.isFinite(min) || !Number.isFinite(max) || !Number.isFinite(step) || step <= 0 || min >= max) {
                                     entry.playState = 0;
                                     this.updateGlobalPlayState();
-                                    this.updateEntryList();
+                                    this.refreshPlaybackControl(entry);
                                     animatedVarsChanged = true;
                                     return;
                                 }
@@ -30759,7 +31651,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                         newValue = max;
                                         entry.playState = 0;
                                         this.updateGlobalPlayState();
-                                        this.updateEntryList();
+                                        this.refreshPlaybackControl(entry);
                                     }
                                     break;
                                 case 4:
@@ -30769,7 +31661,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                         newValue = min;
                                         entry.playState = 0;
                                         this.updateGlobalPlayState();
-                                        this.updateEntryList();
+                                        this.refreshPlaybackControl(entry);
                                     }
                                     break;
                                 default:
@@ -30892,13 +31784,28 @@ ${(entry.labelMode || 'name') === 'label' ? `
                     }
 
                     updateGlobalPlayState() {
-                        for (const entry of this.entries)
+                        let anyPlaying = !this.isVarLocked && this.isFramePlaying;
+                        let variablePlaying = false;
+                        for (const entry of this.entries) {
                             if (entry.pointOnObject && !this.canControlObjectPointParameter(entry)) entry.playState = 0;
-                        const anyPlaying = !this.isVarLocked && (this.isFramePlaying || this.entries.some(entry => ((entry.type === 'variable' && entry.isEditableIndependent) || (entry.type === 'geometry' && entry.geometryType === 'point' && entry.pointOnObject)) && entry.playState === 1));
+                            if (this.isVarLocked || entry.playState !== 1) continue;
+                            if (entry.type === 'variable' && entry.isEditableIndependent) {
+                                variablePlaying = true;
+                                anyPlaying = true;
+                            } else if (entry.type === 'geometry' && entry.geometryType === 'point' && entry.pointOnObject) {
+                                anyPlaying = true;
+                            }
+                        }
+                        if (variablePlaying !== !!this.sidebarVariablePlaying) {
+                            this.sidebarVariablePlaying = variablePlaying;
+                            this.syncSidebarMathPlayback();
+                        }
                         const newGlobalPlayState = anyPlaying ? 1 : 0;
 
                         if (this.globalPlayState !== newGlobalPlayState) {
                             this.globalPlayState = newGlobalPlayState;
+                            this._nextSidebarPaint = 0;
+                            document.body.classList.toggle('arch-playback-surface',newGlobalPlayState === 1 && this.performanceModeEnabled);
                             if (this.globalPlayState === 1) {
                                 if (!this.lastAnimationTime)
                                     this.lastAnimationTime = performance.now();
@@ -30918,14 +31825,16 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                         this.cleanupUnusedCache(cssWidth, cssHeight);
                                     }
                                     this.recalculateAll({
-                                        roots: this._animationAffected || []
+                                        updateSidebar:false, roots: this._animationAffected || []
                                     });
                                     this._animationAffected = null;
+                                    this.updateEntryVariableValuesDisplay();
                                 } else {
                                     this.recalculateAll({
-                                        roots: this._animationAffected || []
+                                        updateSidebar:false, roots: this._animationAffected || []
                                     });
                                     this._animationAffected = null;
+                                    this.updateEntryVariableValuesDisplay();
                                 }
                             }
                         }
@@ -30933,13 +31842,10 @@ ${(entry.labelMode || 'name') === 'label' ? `
 
                     updateVarLockUI() {
                         const icon = document.getElementById('var-lock-icon');
-                        const varLockBtn = document.getElementById('var-lock-btn');
                         if (icon) {
                             icon.src = this.isVarLocked ? "data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHdpZHRoPSIxMy4wMzIiIGhlaWdodD0iMTMuMDMyIiB2aWV3Qm94PSIwLDAsMTMuMDMyLDEzLjAzMiI+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTIzMy40ODQsLTE3My40ODQpIj48ZyBzdHJva2UtbWl0ZXJsaW1pdD0iMTAiPjxwYXRoIGQ9Ik0yMzMuNDg0LDE4Ni41MTZ2LTEzLjAzMmgxMy4wMzJ2MTMuMDMyeiIgZmlsbC1vcGFjaXR5PSIwLjAwNzg0IiBmaWxsPSIjZmZmZmZmIiBzdHJva2U9Im5vbmUiIHN0cm9rZS13aWR0aD0iMCIgc3Ryb2tlLWxpbmVjYXA9ImJ1dHQiLz48Zz48cGF0aCBkPSJNMjM4LjEwODUzLDE4MS43Nzg1NXYtNi4xNzU1MSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yMzguMjUyMTMsMTc1LjMxNTgybDQuNDE3MDIsMy45MjYyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yNDIuMjczNDEsMTc5LjQ4MDdsLTQuMTY0ODgsMi44NzIzNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDAwMDAwIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yMzcuOTQ2NSwxNzguNzMxNmMwLC0xLjA0NDk3IDAuODQ3MTIsLTEuODkyMTEgMS44OTIxMSwtMS44OTIxMWMxLjA0NDk3LDAgMS44OTIxMSwwLjg0NzEyIDEuODkyMTEsMS44OTIxMWMwLDEuMDQ0OTcgLTAuODQ3MTIsMS44OTIxMSAtMS44OTIxMSwxLjg5MjExYy0xLjA0NDk3LDAgLTEuODkyMTEsLTAuODQ3MTIgLTEuODkyMTEsLTEuODkyMTF6IiBmaWxsPSIjMDAwMDAwIiBzdHJva2U9Im5vbmUiIHN0cm9rZS13aWR0aD0iMCIgc3Ryb2tlLWxpbmVjYXA9ImJ1dHQiLz48L2c+PC9nPjwvZz48L3N2Zz48IS0tcm90YXRpb25DZW50ZXI6Ni41MTU5OTc3NDM1MTgwMjg6Ni41MTU5OTc3NDM1MTgwMjgtLT4=" : "data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHdpZHRoPSIxMy4wMzIiIGhlaWdodD0iMTMuMDMyIiB2aWV3Qm94PSIwLDAsMTMuMDMyLDEzLjAzMiI+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTIzMy40ODQsLTE3My40ODQpIj48ZyBzdHJva2UtbWl0ZXJsaW1pdD0iMTAiPjxwYXRoIGQ9Ik0yMzMuNDg0LDE4Ni41MTZ2LTEzLjAzMmgxMy4wMzJ2MTMuMDMyeiIgZmlsbC1vcGFjaXR5PSIwLjAwNzg0IiBmaWxsPSIjZmZmZmZmIiBzdHJva2U9Im5vbmUiIHN0cm9rZS13aWR0aD0iMCIgc3Ryb2tlLWxpbmVjYXA9ImJ1dHQiLz48ZyBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS13aWR0aD0iMi41IiBzdHJva2UtbGluZWNhcD0icm91bmQiPjxwYXRoIGQ9Ik0yMzcuNjExNjYsMTgyLjEyMTc0bC0wLjAxOTI2LC02Ljc3OTgiLz48cGF0aCBkPSJNMjQyLjM4ODM1LDE3NS40NDM5MWwwLjAxOTI2LDYuNzc5NzgiLz48L2c+PC9nPjwvZz48L3N2Zz48IS0tcm90YXRpb25DZW50ZXI6Ni41MTU5OTc3NDM1MTgwMjg6Ni41MTU5OTc3NDM1MTgtLT4=";
                         }
-                        if (varLockBtn) {
-                            varLockBtn.title = this.isVarLocked ? "关闭变量锁" : "变量锁";
-                        }
+                        this.updateAnnotationEditIcon?.();
                     }
 
                     updateCoordLockUI() {
@@ -31053,6 +31959,8 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                     displayFrame: entry.displayFrame || 0,
                                     ...(entry.gammaPolygonFill !== undefined ? {gammaPolygonFill: entry.gammaPolygonFill} : {}),
                                 };
+                                if (Number.isSafeInteger(entry.sidebarOrder) && entry.sidebarOrder>=0) savedEntry.sidebarOrder=entry.sidebarOrder;
+                                if (entry.mathFactorials?.length) savedEntry.mathFactorials=entry.mathFactorials;
                                 if (entry.styleExpressions) savedEntry.styleExpressions = this.copyStyleExpressions(entry);
                                 if (entry.isAutoCreatedVariable) savedEntry.isAutoCreatedVariable = true;
                                 if (entry.isAutoCreatedPlot) savedEntry.isAutoCreatedPlot = true;
@@ -31146,6 +32054,11 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                     }
                                 } else if (entry.type === 'geometry') {
                                     savedEntry.geometryType = entry.geometryType;
+                                    if (entry.spatial) savedEntry.spatialVariant = entry.spatial.variant;
+                                    if(ArchSpatial.canFillInterior(entry) && typeof entry.circleFilled==='boolean')savedEntry.circleFilled=entry.circleFilled;
+                                    if(entry.autoSpatialVertex)savedEntry.autoSpatialVertex=true;
+                                    if(entry.autoSpatialPlane)savedEntry.autoSpatialPlane=true;
+                                    if(entry.omittedSpatialVertices?.length)savedEntry.omittedSpatialVertices=entry.omittedSpatialVertices;
                                     savedEntry.name = entry.name;
                                     savedEntry.color = entry.color;
                                     savedEntry.thickness = entry.thickness;
@@ -31268,6 +32181,9 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                         savedEntry.labelMode = entry.labelMode;
                                     if (entry.labelText)
                                         savedEntry.labelText = entry.labelText;
+                                    // 2.1.04: optional, saved only when on; older versions ignore it.
+                                    if (entry.showCoordinates === true)
+                                        savedEntry.showCoordinates = true;
                                 } else if (entry.type === 'constant') {
                                     savedEntry.name = entry.name;
                                     savedEntry.value = entry.value;
@@ -31277,6 +32193,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                         savedEntry.processedExpr = entry.processedExpr;
                                     }
                                 } else if (entry.type === 'point_list') {
+                                    savedEntry.name=entry.name; savedEntry.listDimension=entry.listDimension||2;
                                     savedEntry.color = entry.color;
                                     savedEntry.thickness = entry.thickness;
                                     savedEntry.visible = entry.visible;
@@ -31341,7 +32258,9 @@ ${(entry.labelMode || 'name') === 'label' ? `
                             adaptiveExtendEnabled: this.adaptiveExtendEnabled,
                             adaptivePlottingEnabled: this.adaptivePlottingEnabled,
                             showAxes: this.showAxes,
-                            isAnnotationEditingEnabled: this.annotationEditingBackup ?? this.isAnnotationEditingEnabled,
+                            isAnnotationEditingEnabled: this.isOperationEditingEnabled(),
+                            operationMode2D: this.operationMode2D,
+                            operationMode3D: this.operationMode3D,
                             showAxisNumbers: this.showAxisNumbers,
                             gridStyle: this.gridStyle,
                             showPointLabels: this.showPointLabels,
@@ -31528,6 +32447,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                 this._suspendedViewportCenter2D = center2D;
                         }
                         this.is3DMode = is3D;
+                        this.refreshOpenKeyboardLayout?.();
                         this.syncSmartColorInversionControl();
                         if (changingDimension) {
                             this.annotationBatchesDirty = true;
@@ -31537,26 +32457,37 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         const viewModeCircle = document.getElementById('view-mode-toggle-circle');
                         if (viewModeCircle)
                             viewModeCircle.textContent = is3D ? "2D" : "3D";
+                        this.syncDimensionToggle();
                         const navBtnGeometry = document.getElementById('nav-btn-geometry');
                         const navBtnStatistics = document.getElementById('nav-btn-statistics');
                         if (navBtnGeometry)
-                            navBtnGeometry.style.display = is3D ? 'none' : 'flex';
+                            navBtnGeometry.style.display = 'flex';
                         if (navBtnStatistics)
                             navBtnStatistics.style.display = is3D ? 'none' : 'flex';
                         if (is3D) {
                             this.stopTracing();
-                            if (this.currentUIMode === 'geometry' || this.currentUIMode === 'statistics') {
+                            // A 2D construction cannot continue in the 3D view; end it so its top prompt does not linger.
+                            if (this.geometryInteractionState?.active)
+                                this.cancelGeometryInteraction(true);
+                            if (this.currentUIMode === 'statistics') {
                                 this.setUIMode('plot');
                                 if (typeof updateInterfaceState === 'function')
                                     updateInterfaceState();
                             }
                         }
-                        if (changingDimension) this.setZViewControlsOpen(false);
+                        if (changingDimension) {
+                            ArchSpatialUI.reset(this);
+                            this.geometryPanel.replaceChildren();
+                            if (this.currentUIMode === 'geometry') this.populateGeometryPanel();
+                            this.setZViewControlsOpen(false);
+                        }
                         this.updateCanvasPosition();
                         if (changingDimension && !is3D)
                             this.restoreArchiveViewport2D({version: this.appVersion, viewportCenter2D: center2D});
-                        this.updateZViewControls();
+                        this.applyOperationModeRestrictions();
+                        this.updateAnnotationEditingAvailability();
                         this.updateTopBarLayout();
+                        window.updateInterfaceState?.();
                     }
 
                     applyArchiveSettings(state) {
@@ -31619,14 +32550,22 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         this.updateGeometryMeasurementDisplay();
                     }
 
+                    // 2.1.03 stores the 2D and 3D operation modes. Older archives hold one switch for both
+                    // views; archives without it fall back to the most restricted mode for crowded scenes.
                     restoreArchiveAnnotationEditing(state) {
                         const recorded = typeof state.isAnnotationEditingEnabled === 'boolean';
                         const pointCount = this.entries.filter(entry => entry.type === 'geometry' && entry.geometryType === 'point').length;
                         const tooManyObjects = pointCount > 30 || this.annotations.length > 20;
-                        this.isAnnotationEditingEnabled = recorded ? state.isAnnotationEditingEnabled : !tooManyObjects;
-                        this.annotationEditingBackup = null;
+                        const enabled = recorded ? state.isAnnotationEditingEnabled : !tooManyObjects;
+                        for (const dim of ['2d', '3d']) {
+                            const saved = state[`operationMode${dim.toUpperCase()}`];
+                            const key = typeof saved === 'string' && ArchOperationModes.list(dim).some(mode => mode.key === saved) ? saved : ArchOperationModes.fromLegacy(dim, enabled);
+                            if (dim === '3d') this.operationMode3D = key;
+                            else this.operationMode2D = key;
+                        }
                         this.selectedAnnotationIndex = -1;
                         if (this.annotationInteraction) this.annotationInteraction.type = null;
+                        this.applyOperationModeRestrictions();
                         this.updateAnnotationEditingAvailability();
                         this.updateAnnotationEditMenu();
                     }
@@ -31754,6 +32693,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                             this.showTopPrompt(`已跳过 ${loadErrors.length} 个无效条目，详情见控制台`, true);
                         }
                         this.restoreEntryAutoNumbers(loadedState.entryAutoNumberCounters);
+                        for(const entry of this.entries)ArchSpatial.bindFacePlane(this,entry);
 
                         if (stateVersion < 12103) {
                             const legacyPolyeqNames = new Set(this.entries.filter(e => e.type === 'geometry' && e.geometryType === 'polyeq' && e.name).map(e => e.name.toLowerCase()));
@@ -31919,9 +32859,13 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         fileInput.click();
                     }
                     updateComputationStatus() {
+                        if (this.globalPlayState === 1 && !this.developerMode) {
+                            const now=performance.now();
+                            if (now < (this._nextPlaybackStatus || 0)) return;
+                            this._nextPlaybackStatus=now+100;
+                        }
                         this.updateDeveloperStats?.();
-                        if (!this.fpsDisplay) return;
-                        let label = null;
+                        let label = '';
                         if (this._asyncDrawing?.active) {
                             const worker = this._asyncDrawing;
                             const progress = worker.progress;
@@ -31931,10 +32875,8 @@ ${(entry.labelMode || 'name') === 'label' ? `
                             } else if (this._expressionParsingSources?.size || !worker.ready || worker.preparing) label = '编译中0%';
                             else label = worker.busy || worker.dirty || worker.timer ? '计算中0%' : '就绪';
                         } else if (this._expressionParsingSources?.size) label = '算式解析中';
-                        else if (/^(?:算式解析中|算式编译中|编译中\d+%|计算中(?:\d+%)?|就绪)$/.test(this.fpsDisplay.textContent)) {
-                            label = 'FPS: --';
-                        }
-                        if (label !== null && this.fpsDisplay.textContent !== label) this.fpsDisplay.textContent = label;
+                        if (this.showFpsLabel && this.loadingStatus.textContent !== label)
+                            this.loadingStatus.textContent = label;
                         this.updateCanvasProgress(label);
                     }
 
@@ -32336,7 +33278,8 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         }
                     }
 
-                    renderCloudArchiveShare(modal, serial, {title, name = '', tip = '', close}) {
+                    // The share dialog copies the link as soon as it opens; autoCopy null leaves that to the caller.
+                    renderCloudArchiveShare(modal, serial, {title, name = '', tip = '', close, autoCopy = 'link'}) {
                         modal.setAttribute('role', 'dialog');
                         modal.setAttribute('aria-modal', 'true');
                         modal.setAttribute('aria-label', title);
@@ -32353,6 +33296,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                             <div class="cloud-serial-tip" data-cloud-copy-status role="status" hidden></div>
                             <input type="text" data-cloud-copy-value aria-label="可手动复制的内容" readonly hidden
                                 style="width:100%;box-sizing:border-box;padding:8px;border:1px solid var(--ui-surface-border-color);border-radius:10px;color:inherit;background:var(--entry-item-bg-color);font-size:16px;user-select:text;-webkit-user-select:text;">
+                            <div class="cloud-serial-tip cloud-share-note">流水号可在搜索框中查找存档，链接则可通过浏览器直接访问</div>
                         `;
                         const heading = modal.querySelector('h3');
                         heading.textContent = title;
@@ -32393,10 +33337,12 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                 glowSize: 120, releaseSelf: true});
                         }
                         closeButton.focus({preventScroll: true});
+                        if (autoCopy)
+                            copy(autoCopy);
                         return copy;
                     }
 
-                    openCloudArchiveShare(serial, trigger = document.activeElement) {
+                    openCloudArchiveShare(serial, trigger = document.activeElement, autoCopy = 'link') {
                         if (!/^\d{12}$/.test(serial)) return;
                         const overlay = document.createElement('div');
                         overlay.className = 'cloud-upload-modal-overlay';
@@ -32407,6 +33353,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         document.body.appendChild(overlay);
                         return this.renderCloudArchiveShare(modal, serial, {
                             title: '复制存档',
+                            autoCopy,
                             close: () => {
                                 if (modal.classList.contains('closing')) return;
                                 modal.classList.add('closing');
@@ -32421,14 +33368,14 @@ ${(entry.labelMode || 'name') === 'label' ? `
                     async copyCloudArchiveFromList(serial, kind, trigger) {
                         if (!/^\d{12}$/.test(serial)) return;
                         if (Number(window.appmode) === 1) {
-                            return this.openCloudArchiveShare(serial, trigger)(kind);
+                            return this.openCloudArchiveShare(serial, trigger, null)(kind);
                         }
                         const link = kind === 'link';
                         const value = link ? archShareBase() + '?cloud=' + serial : serial;
                         if (await this.copyArchiveText(value)) {
                             this.showTopPrompt(link ? '链接已复制' : '流水号已复制', false, 2000);
                         } else {
-                            return this.openCloudArchiveShare(serial, trigger)(kind, true);
+                            return this.openCloudArchiveShare(serial, trigger, null)(kind, true);
                         }
                     }
 
@@ -32785,6 +33732,11 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         for (const key of ['isRootFinding','rootVar','rootExprTokens','rootInitTokens']) delete entry[key];
                         if (entry.expr)
                             entry.expr = entry.expr.replace(/intercept/gi, 'intersect');
+                        if (entry.type === 'geometry' && ArchSpatial.cmd.identify(entry.expr || '')) {
+                            const parsed=ArchSpatial.parseEntry(this,entry.expr,-1,entry.spatialVariant ?? entry.spatial?.variant);
+                            Object.assign(entry,{spatial:parsed.spatial,name:parsed.name,expr:parsed.expr,geometryType:parsed.geometryType,
+                                dependencies:parsed.dependencies,variableDependencies:parsed.variableDependencies,objectDependencies:parsed.objectDependencies});
+                        }
                         if (entry.geometryType === 'intercept')
                             entry.geometryType = 'intersect';
                         entry.expanded = entry.expanded === undefined ? false : entry.expanded;
@@ -32878,6 +33830,8 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                 entry.labelMode = 'name';
                             if (typeof entry.labelText !== 'string')
                                 entry.labelText = '';
+                            if (entry.showCoordinates !== true)
+                                delete entry.showCoordinates;
                             if (entry.geometryType === 'tangent' && typeof entry.expr === 'string') {
 
                                 const reparsed = this.parseGeometryDefinition(entry.expr, -1);
@@ -32933,7 +33887,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         } else if (entry.type === 'point_list') {
 
                             const parsed = this.parsePointList(entry.expr);
-                            Object.assign(entry, parsed);
+                            Object.assign(entry, parsed);entry.name=loadedEntry.name || parsed.name;
 
                             entry.color = loadedEntry.color || {
                                 h: Math.floor(Math.random() * 101),
@@ -32959,7 +33913,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         if ((entry.type === 'variable' && entry.isEditableIndependent) ||
                             (entry.type === 'geometry' && entry.geometryType === 'point' && entry.pointOnObject))
                             Object.assign(entry, this.getPlaybackCardState(loadedEntry));
-                        return entry;
+                        return this.setEntryFactorialNotation(entry,loadedEntry.mathFactorials);
                     }
 
                     processImplicitBlocksOnGrid(cssWidth, cssHeight) {
@@ -33073,6 +34027,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                      * 切换工作区，生成几何按钮并维护构造步骤、提示和命中检测。
                      */
                     setUIMode(mode) {
+                        if (mode && mode!=='plot') this.plotSidebar?.leave();
                         if (!mode || (mode === 'statistics' && this.is3DMode))
                             return;
                         if (mode === 'file' || mode === 'settings' || mode === 'code') {
@@ -33132,6 +34087,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         }
 
                         this.currentUIMode = mode;
+                        if (mode !== 'geometry') ArchSpatialUI.leave(this);
                         this.updateOrderedDrawingMode();
                         this.updateAxisSettingsPanel?.();
                         if (!this.canDetectObjectTap()) {
@@ -33165,7 +34121,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         }
 
                         if (mode === 'geometry') {
-                            if (!this.geometryPanel.innerHTML) {
+                            if (this.is3DMode || !this.geometryPanel.innerHTML) {
                                 this.populateGeometryPanel();
                             }
                             this.updateGeometryButtonColors();
@@ -33212,6 +34168,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         }
                     }
                     populateGeometryPanel() {
+                        if (this.is3DMode) {ArchSpatialUI.panel(this);return;}
                         this.geometryPanel.innerHTML = `
             <div id="geometry-interaction-prompt-container"></div>
             <div class="geo-category">
@@ -33387,6 +34344,18 @@ ${(entry.labelMode || 'name') === 'label' ? `
   </div>
             </div>
         `;
+                        // The keyboard command hint names every tool, also those 显示更少 leaves out.
+                        this.geometryToolTitles = new Map(Array.from(this.geometryPanel.querySelectorAll('.geo-btn[data-geo-type]'),
+                            button => [button.dataset.geoType, button.querySelector('.geo-btn-text')?.textContent.trim() || '']));
+                        ArchShowMore.tools(this.geometryPanel, button => button.dataset.geoType,
+                            ['point', 'intersect', 'segment', 'ray', 'line', 'circle_pr', 'polygon'], () => {
+                                this.populateGeometryPanel();
+                                this.updateGeometryButtonColors();
+                                const state = this.geometryInteractionState;
+                                if (state.active)
+                                    this.geometryPanel.querySelector(`.geo-btn[data-geo-type="${state.type}"]`)?.classList.add('active');
+                                this.updateGeometryInteractionUI();
+                            });
                     }
 
                     updateGeometryButtonColors() {
@@ -33427,6 +34396,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                     }
 
                     cancelGeometryInteraction(force=false) {
+                        this.clearPlotConstructionSelection();
                         const addedEntries = force ? [] : (this._geometryClickAddedEntries || []);
                         this._geometryClickAddedEntries = null;
                         if (!force && this.continuousGeometryEnabled && this.geometryInteractionState.active) {
@@ -33691,6 +34661,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                     }
                     findObjectNearClick(coords, maxDist=10, includeFixedPoints=this.geometryInteractionState.active) {
                         const adjustedMaxDist = maxDist * this.geometryHitboxMultiplier;
+                        let interior=null;
                         let closestPoint = {
                             object: null,
                             dist: adjustedMaxDist
@@ -33758,6 +34729,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                 if (!center || !radius)
                                     return;
                                 const distToCenter = Math.hypot(mathX - center.x_val, mathY - center.y_val);
+                                if(ArchSpatial.circleFilled(entry) && distToCenter<radius && (!interior||radius<interior.radius))interior=entry;
                                 dist = Math.abs(distToCenter - radius) * this.scale;
                                 if (dist < closestOther.dist) {
                                     closestOther = {
@@ -33880,6 +34852,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                         );
 
                         if (!this.is3DMode) {
+                            if(interior && !closestOther.object)return closestPoint.object || interior;
                             if (includeFixedPoints && !this.entries.some(e => e.type === 'geometry' && e.name && e.name.toLowerCase() === 'o')) {
                                 const distToOrigin = Math.hypot(mathX*this.scaleX, mathY*this.scaleY);
                                 if (distToOrigin < closestPoint.dist) {
@@ -34097,6 +35070,14 @@ ${(entry.labelMode || 'name') === 'label' ? `
                      * 转换二进制数据，加载 PDF 渲染能力并管理音频及 PDF 页面。
                      */
                     _uint8ArrayToBase64(buffer) {
+                        const cache = this._base64Cache || (this._base64Cache = new WeakMap());
+                        if (buffer && typeof buffer === 'object' && cache.has(buffer)) return cache.get(buffer);
+                        const encoded = this._encodeBase64(buffer);
+                        if (buffer && typeof buffer === 'object') cache.set(buffer, encoded);
+                        return encoded;
+                    }
+
+                    _encodeBase64(buffer) {
                         let binary = '';
                         const bytes = new Uint8Array(buffer);
                         const len = bytes.byteLength;
@@ -34556,7 +35537,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                             definition = `point(${name},${mathX.toPrecision(6)},${mathY.toPrecision(6)})`;
                                         }
                                     }
-                                    definition = `point(${newPointName},${clickedObject.name},${param.toPrecision(8)})`;
+                                    definition = clickedObject.geometryType==='circle' ? ArchSpatial.planarCircleDefinition(this,clickedObject,newPointName,mathX,mathY) : `point(${newPointName},${clickedObject.name},${param.toPrecision(8)})`;
                                 } else {
                                     definition = `point(${newPointName},${mathX.toPrecision(6)},${mathY.toPrecision(6)})`;
                                 }
@@ -34677,7 +35658,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                             }
                                         }
 
-                                        definition = `point(${name},${clickedObject.name},${param.toPrecision(8)})`;
+                                        definition = clickedObject.geometryType==='circle' ? ArchSpatial.planarCircleDefinition(this,clickedObject,name,mathX,mathY) : `point(${name},${clickedObject.name},${param.toPrecision(8)})`;
                                     } else {
                                         definition = `point(${name},${mathX.toPrecision(6)},${mathY.toPrecision(6)})`;
                                     }
@@ -34704,7 +35685,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                     if (clickedObject)
                                         this.highlightedObject = clickedObject;
                                     else
-                                        this.highlightPlotObjectForTap(selectedObject);
+                                        this.selectPlotObjectForConstruction(selectedObject);
                                     this.showInfoMessage(`选中：${selectedName}`);
                                     this.requestDraw();
 
@@ -35012,7 +35993,7 @@ ${(entry.labelMode || 'name') === 'label' ? `
                                         const conicLike = ['circle', 'ellipse', 'hyperbola', 'parabola', 'circulararc', 'ellipse_ab'];
                                         const plotHit = this.findTangentPlotObjectNearClick(coords);
                                         if (plotHit && this.isTangentPlotObject(plotHit.object) && !(clickedObject && conicLike.includes(clickedObject.geometryType))) {
-                                            this.highlightPlotObjectForTap(plotHit.object);
+                                            this.selectPlotObjectForConstruction(plotHit.object);
                                             state.objectsSelected.push(plotHit.object.autoNumber);
                                             state.clicksNeeded--;
                                             state.prompt = `已选择 ${plotHit.object.autoNumber}. 请选择一个点`;
@@ -35626,17 +36607,10 @@ void main() {
                                     blur: 2,
                                     tint: 'expanded40'
                                 },
-                                'zoom-pill': DEF,
                                 'status-pill': DEF,
                                 'keyboard-toggle-btn': THEME_PILL,
                                 'arch-settings-btn': OPAQUE_PILL,
                                 'arch-logout-btn': OPAQUE_PILL,
-                                'plot-actions-pill': {
-                                    refrHeight: 24,
-                                    refrAmount: -48,
-                                    blur: 5,
-                                    tint: 'theme'
-                                },
                                 'code-pill': {
                                     refrHeight: 24,
                                     refrAmount: -48,
@@ -35721,7 +36695,8 @@ void main() {
 
                                 selector: '#keyboard .btn',
                                 rageOnly: true,
-                                exclude: hit => hit.classList.contains('keyboard-del-enter-color') || hit.classList.contains('keyboard-arrow-color'),
+                                exclude: hit => hit.closest('#keyboard.arch-typeset #keyboard-page-4') ||
+                                    hit.classList.contains('keyboard-del-enter-color') || hit.classList.contains('keyboard-arrow-color'),
                                 targetCfg: PRESS_CFG
                             }];
                             this.pressMap = new Map();
@@ -36262,8 +37237,9 @@ class ArchAsyncDrawing {
                 if (entry.type === 'variable' && entry.isEditableIndependent) engine.variables.set(entry.key, entry.value);
             this.updateBoundFrame();
             this.request();
-            engine.updateEntryVariableValuesDisplay();
-            engine.requestDraw();
+            engine.refreshPlaybackSidebar();
+            // apply() redraws the new curves when the worker publishes them.
+            if (engine.globalPlayState !== 1) engine.requestDraw();
         });
         wrap('recalculateForGeometryDrag', () => { this.request(); engine.requestDraw(); });
         wrap('syncPolyeqVertexPoints', () => this.importingArchive ? false : this.original.syncPolyeqVertexPoints.call(engine));
@@ -36378,10 +37354,10 @@ class ArchAsyncDrawing {
         this.engine.requestDraw();
     }
     structureKey() {
-        return JSON.stringify(this.engine.entries.map(entry => [entry.type, entry.name, entry.key,
+        return JSON.stringify(this.engine.entries.map(entry => [entry.type, entry.plotType, entry.name, entry.key,
             entry.type === 'variable' && entry.isEditableIndependent ? null :
             entry.pointOnObject && this.engine.canControlObjectPointParameter(entry) ? this.engine.dependencyRelationKey(entry.expr || '') : entry.expr,
-            entry.body, entry.bodyJs]));
+            entry.body, entry.bodyJs,entry.circleFilled]));
     }
     navigating() {
         const e = this.engine;
@@ -36523,7 +37499,9 @@ class ArchAsyncDrawing {
         const end = engineSource.indexOf('this.init();', begin);
         const utils = engineSource.slice(begin, end).trim().replace(/;\s*$/, '');
         if (begin < 20 || end < begin) throw new Error('Arch engine source missing');
-        const support = `const ADVANCED_FUNCTION_DEFINITIONS=${JSON.stringify(ADVANCED_FUNCTION_DEFINITIONS)};
+        const spatialSource = [createSpatialMath,createSpatialSolids,createSpatialNumeric,createSpatialHosts,createSpatialIntersections,createSpatialCommands,createArchSpatial].map(f=>f.toString()).join('\n')+'\nconst ArchSpatial=createArchSpatial();';
+        const support = `${spatialSource}
+            const ADVANCED_FUNCTION_DEFINITIONS=${JSON.stringify(ADVANCED_FUNCTION_DEFINITIONS)};
             const trustedNativeAdvancedOperators=new Map(ADVANCED_FUNCTION_DEFINITIONS.map(d=>[d.name.toLowerCase(),{params:d.params,body:d.bodyJsString}]));
             const nativeAdvancedOperatorCache=new Map();
             ${createSandboxedFunction.toString()}
@@ -36574,7 +37552,7 @@ class ArchAsyncDrawing {
         state.entries = e.entries.map(entry => {
             const fields=['type','geometryType','name','key','autoNumber','expr','originalExprWithPoints','params',
                 'body','bodyJs','plotType','isEditableIndependent','visible','displayFrame',
-                'sliceAxis','sliceVal','extendTo3D','isSelected','lineDash','pointOnObject','onObjectName',
+                'sliceAxis','sliceVal','extendTo3D','isSelected','lineDash','circleFilled','pointOnObject','onObjectName',
                 'onObjectRefKind','isLocked','locked','dragEnabled','playState','playMode','playDirection',
                 'min','max','step','parametricParameters'];
             const key=JSON.stringify([fields.map(field=>entry[field]),e.colorStyleInput(entry),entry.styleExpressions?.thickness?.expr ?? entry.thickness,
@@ -36620,7 +37598,6 @@ class ArchAsyncDrawing {
     }
     request() {
         if (!this.active) return;
-        this.engine.updateComputationStatus();
         if (this.busy && !this.preparing && this.inflight?.precisionKey !== this.precisionKey()) {
             this.supersede();
             return;
@@ -36716,10 +37693,13 @@ class ArchAsyncDrawing {
         const entries = new Map(e.entries.map(entry => [entry.__asyncId,entry]));
         const protectedFields = new Set(['__asyncId','expr','originalExprWithPoints','parameter_expr','pointParamValue','playState','playDirection','min','max','step','value','color','visible','thickness','expanded','displayFrame','isSelected',
             'name','key','type','geometryType','plotType','sliceAxis','sliceVal','extendTo3D','parametricParameters','lineDash','labelMode','labelText','dragEnabled','styleExpressions',
-            'showOnPlot','cardX','cardY','cardW','cardH','isAutoCreatedVariable','isAutoCreatedPlot']);
+            'showOnPlot','cardX','cardY','cardW','cardH','showCoordinates','isAutoCreatedVariable','isAutoCreatedPlot',
+            'autoSpatialVertex','autoSpatialPlane','omittedSpatialVertices','spatial','circleFilled','listDimension','sidebarOrder','creationOrder']);
         for (const calculated of message.entries || []) {
             const entry = entries.get(calculated.__asyncId);
             if (!entry) continue;
+            if(entry.spatial && entry.expr!==calculated.expr)continue;
+            if(entry.type==='point_list'||entry.type==='geometry' && !entry.spatial)ArchSpatial.invalidate2D(entry);
             const oldSource = JSON.stringify([entry.processedExpr,entry.largeOpTokens,entry.largeOpTokensX,entry.largeOpTokensY,entry.largeOpTokensZ]);
             for (const [key,value] of Object.entries(calculated)) if (!protectedFields.has(key) && !key.endsWith('_expr')) entry[key] = value;
             if (Object.prototype.hasOwnProperty.call(calculated,'value') && !(entry.type === 'variable' && entry.isEditableIndependent))
@@ -36785,6 +37765,10 @@ class ArchAsyncDrawing {
                 this.request();
             }
             e.updateEntryList({structural:true,changed:new Set(e.entries)});
+        } else if(ArchSpatial.syncVertices(e,(message.entries||[]).map(item=>entries.get(item.__asyncId)))) {
+            this.lastStructure=this.structureKey();
+            this.request();
+            e.updateEntryList({structural:true,changed:new Set(e.entries)});
         }
         this.renderedFrame=message.renderedFrame;
         this.updateBoundFrame();
@@ -36804,9 +37788,12 @@ class ArchAsyncDrawing {
                 for (const record of records) {
                     const entry = entries.get(record.entryId);
                     if (!entry) continue;
-                    const copy = {...record,vbo:e.createBuffer(record.vertices)};
+                    const copy = {...record,pickVertices:record.vertices,pickStride:record.isThick?7:3,vbo:e.createBuffer(record.vertices)};
                     if (target === lines && !record.isThick) copy.centers = record.vertices;
-                    if (record.normals) copy.nbo = e.createBuffer(record.normals);
+                    if (record.normals) {
+                        copy.pickNormals=record.normals;
+                        copy.nbo=e.createBuffer(record.normals);
+                    }
                     delete copy.vertices; delete copy.normals;
                     const index=e.entries.indexOf(entry);
                     if (target.has(index)) e.release3DBuffers(target.get(index));
@@ -36823,7 +37810,7 @@ class ArchAsyncDrawing {
             this.clearPackets(); this.packets = packets;
         }
         this.lastView = message.view;
-        e.updateEntryVariableValuesDisplay();
+        e.refreshPlaybackSidebar();
         e.updateGeometryMeasurementDisplay();
         e.requestDraw();
     }
@@ -36883,7 +37870,7 @@ class ArchAsyncDrawing {
             const gl=e.gl;
             for (const packet of this._packetsByEntry.get(entry.__asyncId) || []) {
                 gl.bindBuffer(gl.ARRAY_BUFFER,packet.vbo);
-                this.updatePacketStroke(packet);
+                this.updatePacketStroke(packet,entry);
                 gl.uniform2f(e.uniformLocations.viewOffset,e.offset.x+(packet.origin?.x || 0)*(e.scaleX || e.scale),e.offset.y-(packet.origin?.y || 0)*(e.scaleY || e.scale));
                 gl.vertexAttribPointer(e.attributeLocations.vertexPosition,2,gl.FLOAT,false,0,0);
                 gl.enableVertexAttribArray(e.attributeLocations.vertexPosition);
@@ -36894,7 +37881,7 @@ class ArchAsyncDrawing {
                 }
                 gl.uniform4fv(e.uniformLocations.color,packet.color);
                 gl.lineWidth(packet.lineWidth || 1.5);
-                gl.drawArrays(packet.mode,0,packet.vertices.length/2);
+                if (!this.drawThinHighlight(packet,entry)) gl.drawArrays(packet.mode,0,packet.vertices.length/2);
             }
             gl.uniform2f(e.uniformLocations.viewOffset,e.offset.x,e.offset.y);
         });
@@ -36909,7 +37896,7 @@ class ArchAsyncDrawing {
             if(entry && !(e.getEffectiveVisibility(entry) || (entry.type==='geometry'?e.showHiddenGeo:e.showHiddenMath)))continue;
             if (entry && !e.isEntryInRenderedFrame(entry)) continue;
             if(entry && e.isGeometryPointMarker(entry))continue;
-            gl.bindBuffer(gl.ARRAY_BUFFER,packet.vbo);this.updatePacketStroke(packet);
+            gl.bindBuffer(gl.ARRAY_BUFFER,packet.vbo);this.updatePacketStroke(packet,entry);
             gl.uniform2f(e.uniformLocations.viewOffset,e.offset.x+(packet.origin?.x || 0)*e.scaleX,e.offset.y-(packet.origin?.y || 0)*e.scaleY);
             gl.vertexAttribPointer(e.attributeLocations.vertexPosition,2,gl.FLOAT,false,0,0);
             gl.enableVertexAttribArray(e.attributeLocations.vertexPosition);
@@ -36918,14 +37905,16 @@ class ArchAsyncDrawing {
                 packet.color=e.hsbToRgbaArray(...args);packet._paletteKey=palette;
             }
             gl.uniform4fv(e.uniformLocations.color,packet.color);gl.lineWidth(packet.lineWidth || 1.5);
-            gl.drawArrays(packet.mode,0,packet.vertices.length/2);
+            if(!this.drawThinHighlight(packet,entry))gl.drawArrays(packet.mode,0,packet.vertices.length/2);
         }
         gl.uniform2f(e.uniformLocations.viewOffset,e.offset.x,e.offset.y);
     }
-    updatePacketStroke(packet) {
+    updatePacketStroke(packet, entry=null) {
         const e=this.engine, sx=e.scaleX, sy=e.scaleY;
-        if (!(packet.strokeWidth>0) || packet.vertices.length%12 ||
-            (packet.strokeScaleX===sx && packet.strokeScaleY===sy)) return;
+        if (!(packet.strokeWidth>0) || packet.vertices.length%12) return;
+        // A hovered or tapped curve keeps its colour and is drawn with the highlighted width.
+        const width=e.isPlotHighlighted(entry) ? e.getHighlightedThickness(packet.strokeWidth) : packet.strokeWidth;
+        if (packet.strokeScaleX===sx && packet.strokeScaleY===sy && (packet.drawnWidth ?? packet.strokeWidth)===width) return;
         // A worker can still be sampling when the user changes an axis. Rebuild
         // only the inexpensive screen-width offsets from cached centerlines;
         // mathematical sampling and every fill packet remain unchanged.
@@ -36933,9 +37922,25 @@ class ArchAsyncDrawing {
             packet.strokeCenters = e.readStrokeCenters(packet.vertices);
             packet.strokeVertices = new Float32Array(packet.vertices.length);
         }
-        e.writeStrokeQuads(packet.strokeCenters, packet.strokeVertices, packet.strokeWidth);
+        e.writeStrokeQuads(packet.strokeCenters, packet.strokeVertices, width);
         e.gl.bufferData(e.gl.ARRAY_BUFFER, packet.strokeVertices, e.gl.DYNAMIC_DRAW);
-        packet.strokeScaleX=sx;packet.strokeScaleY=sy;
+        packet.strokeScaleX=sx;packet.strokeScaleY=sy;packet.drawnWidth=width;
+    }
+    // Hairline curves are GL lines, which cannot be widened; a highlighted one is drawn as quads around the same
+    // segments instead. Returns whether it drew the packet.
+    drawThinHighlight(packet, entry) {
+        const e=this.engine, gl=e.gl;
+        if (packet.mode!==gl.LINES || !e.isPlotHighlighted(entry) || packet.vertices.length%4) return false;
+        if (!packet.highlightVertices || packet.highlightScaleX!==e.scaleX || packet.highlightScaleY!==e.scaleY) {
+            packet.highlightVertices ||= new Float32Array(packet.vertices.length*3);
+            e.writeStrokeQuads(packet.vertices, packet.highlightVertices, e.getHighlightedThickness(1));
+            packet.highlightScaleX=e.scaleX;packet.highlightScaleY=e.scaleY;
+        }
+        gl.bindBuffer(gl.ARRAY_BUFFER,e.lineVertexBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER,packet.highlightVertices,gl.DYNAMIC_DRAW);
+        gl.vertexAttribPointer(e.attributeLocations.vertexPosition,2,gl.FLOAT,false,0,0);
+        gl.drawArrays(gl.TRIANGLES,0,packet.highlightVertices.length/2);
+        return true;
     }
     waitForIdle() {
         if (!this.active || (this.ready && !this.busy && !this.dirty && !this.timer)) return Promise.resolve();
@@ -37085,43 +38090,24 @@ let archInstance = null;
                     ;
                     const iconFrom = selector => document.querySelector(selector)?.getAttribute('src') || '';
                     const mountSettings = () => {
-                        if (!isApp() || document.getElementById('settings-panel-app'))
+                        const group = document.getElementById('settings-app-notifications');
+                        if (!isApp() || !group || group.querySelector('#app-auto-update-toggle'))
                             return;
-                        const track = document.querySelector('#settings-nav-control .ssc-track');
-                        const wrapper = document.querySelector('#settings-panel .settings-from-core-wrapper');
-                        if (!track || !wrapper)
-                            return;
-                        const tab = document.createElement('div');
-                        tab.className = 'ssc-item settings-nav-item';
-                        tab.dataset.value = 'app';
-                        tab.title = 'App';
-                        tab.setAttribute('aria-label', 'App');
-                        const icon = document.createElement('img');
-                        icon.src = iconFrom('label[for="bigscreen-mode-toggle"] img');
-                        icon.alt = '';
-                        const text = document.createElement('span');
-                        text.className = 'settings-nav-text';
-                        text.textContent = 'App';
-                        tab.append(icon, text);
-                        track.appendChild(tab);
-                        const panel = document.createElement('div');
-                        panel.id = 'settings-panel-app';
-                        panel.className = 'settings-panel-content';
+                        const firstNotification = group.querySelector('.object-confirmation-setting');
                         const addSetting = (id, label, iconUrl, comment, value, onChange) => {
                             const item = document.createElement('div');
                             item.className = 'settings-item';
-                            item.innerHTML = `<div class="settings-item-row"><label for="${id}"><img alt=""> ${label}</label><label class="custom-switch-container"><input type="checkbox" id="${id}"><span class="custom-switch"><span class="custom-switch-track"></span><span class="custom-switch-handle"></span></span></label></div><p class="settings-comment"></p>`;
+                            item.innerHTML = `<div class="settings-item-row"><label for="${id}"><img class="settings-item-icon" alt=""> ${label}</label><label class="custom-switch-container"><input type="checkbox" id="${id}"><span class="custom-switch"><span class="custom-switch-track"></span><span class="custom-switch-handle"></span></span></label></div><p class="settings-comment"></p>`;
                             item.querySelector('img').src = iconUrl;
                             item.querySelector('.settings-comment').textContent = comment;
                             const input = item.querySelector('input');
                             input.checked = value;
                             input.addEventListener('change', () => onChange(input.checked));
-                            panel.appendChild(item);
+                            group.insertBefore(item, firstNotification);
                         }
                         ;
                         addSetting('app-auto-update-toggle', '自动更新', iconFrom('#nav-btn-about img'), '检测到新版本后自动下载并打开安装确认', getAutoUpdate(), setAutoUpdate);
-                        addSetting('app-compatibility-toggle', '设备适配', '/arch-assets/arch-device-compatibility.7e21cd23beca9ef3a2381582.svg', '为智能学习终端量身定制的体验', getCompatibilityMode(), setCompatibilityMode);
-                        wrapper.appendChild(panel);
+                        addSetting('app-compatibility-toggle', '设备适配', iconFrom('label[for="bigscreen-mode-toggle"] img'), '为智能学习终端量身定制的体验', getCompatibilityMode(), setCompatibilityMode);
                     }
                     ;
                     /* [10.02] 首次启动与升级引导
@@ -37231,29 +38217,9 @@ let archInstance = null;
                 }
                 )();
 
-                /* [10.03] 大屏与文档打开
-                 * 切换大屏布局，并根据运行环境打开帮助文档。
+                /* [10.03] 帮助文档
+                 * 根据运行环境打开帮助文档。
                  */
-                window.enableBigscreenMode = function() {
-                    if (Number(window.appmode) === 1)
-                        return false;
-                    if (!window.archInstance)
-                        return false;
-                    if (archInstance.bigscreenMode) {
-                        if (archInstance.showTopPrompt)
-                            archInstance.showTopPrompt('大屏模式已开启，可在 设置-外观 中关闭', false, 2500);
-                        return false;
-                    }
-                    archInstance.bigscreenMode = true;
-                    if (archInstance.bigscreenModeToggle)
-                        archInstance.bigscreenModeToggle.checked = true;
-                    archInstance.updateLayout();
-                    if (archInstance.showTopPrompt)
-                        archInstance.showTopPrompt('已开启大屏模式，可在 设置-外观 中关闭', false, 2500);
-                    return false;
-                }
-                ;
-
                 window.openAboutPdf = function(pdfName, pdfUrl) {
                     if (Number(window.appmode) === 1 && window.ArchAndroid && typeof window.ArchAndroid.previewPdf === 'function') {
                         try {
@@ -37568,6 +38534,7 @@ let archInstance = null;
                         const header = element.querySelector('#keyboard-input-area-container');
                         const panel = element.querySelector('.keyboard-buttons-panel');
                         const handle = element.querySelector('#keyboard-resize-handle');
+                        const input = element.querySelector('#keyboard-input-display');
                         let preferred = null, drag = null;
                         try {
                             const raw = window.ArchGammaAgent.storage.getItem(key);
@@ -37575,27 +38542,41 @@ let archInstance = null;
                             if (Number.isFinite(height) && height >= 100 && height <= 10000) preferred = height;
                         } catch (_) {}
                         const px = value => parseFloat(value) || 0;
-                        const chromeHeight = () => {
+                        // Store the preferred height with an ordinary one-line input.
+                        // Extra formula lines belong to the header, never to the key-row budget.
+                        const apply = (height = drag?.current ?? preferred) => {
                             const style = getComputedStyle(element), head = getComputedStyle(header), body = getComputedStyle(panel);
-                            return header.offsetHeight + px(head.marginTop) + px(head.marginBottom) +
-                                px(style.paddingTop) + px(style.paddingBottom) + px(style.borderTopWidth) + px(style.borderBottomWidth) +
-                                px(body.paddingTop) + px(body.paddingBottom);
-                        };
-                        const apply = (height = preferred) => {
-                            if (height === null) {
-                                element.classList.remove('keyboard-height-customized');
-                                element.style.removeProperty('--keyboard-key-height');
-                                return element.offsetHeight;
-                            }
-                            const chrome = chromeHeight(), available = (window.visualViewport?.height || innerHeight) - 20;
-                            const maximum = Math.max(chrome + 63, available);
-                            const minimum = Math.min(chrome + 127, maximum);
-                            const clamped = Math.max(minimum,Math.min(maximum,height));
-                            const row = Math.max(12,(clamped-chrome-15)/4);
+                            const baseInput = px(style.getPropertyValue('--keyboard-input-base-height'));
+                            const viewport = window.visualViewport;
+                            const visible = viewport?.height || innerHeight;
+                            const inset = viewport ? Math.max(0,document.documentElement.clientHeight-viewport.offsetTop-visible) : 0;
+                            element.style.setProperty('--keyboard-bottom-inset',inset+'px');
+                            const room = Math.max(0,Math.min(visible*.8,visible-10));
+                            element.style.setProperty('--keyboard-room',room+'px');
+
+                            // On phones the toolbar wraps above the field. Only those toolbar
+                            // rows contribute to the saved height, independently of the formula.
+                            const toolbar = head.flexWrap==='nowrap' ? 0 : px(head.height)-px(getComputedStyle(input).height);
+                            const fixed = toolbar + px(head.marginTop) + px(head.marginBottom) +
+                                px(style.paddingTop) + px(style.paddingBottom) + px(style.borderTopWidth) + px(style.borderBottomWidth);
+                            const panelPadding = px(body.paddingTop)+px(body.paddingBottom);
+                            const baseChrome = fixed+baseInput+panelPadding;
+                            // Reserve the one-line math field even in plain mode so switching
+                            // modes or entering a tall formula keeps the button rows in place.
+                            const maximum = Math.max(baseChrome+63,Math.floor(room-baseInput*.2));
+                            // Without a height the user dragged to, the keyboard is half again as tall as its natural
+                            // layout with the default key height.
+                            const natural = baseChrome+4*px(style.getPropertyValue('--keyboard-default-key-height'))+15;
                             element.classList.add('keyboard-height-customized');
-                            element.style.setProperty('--keyboard-key-height',row.toFixed(2)+'px');
-                            handle.setAttribute('aria-valuenow',String(Math.round(clamped)));
-                            return clamped;
+                            const minimum = Math.min(baseChrome+127,maximum);
+                            const clamped = Math.max(minimum,Math.min(maximum,height ?? natural*1.5));
+                            element.style.setProperty('--keyboard-key-height',((clamped-baseChrome-15)/4).toFixed(2)+'px');
+                            const keys = panel.offsetHeight;
+                            const headerRoom = room-fixed-keys;
+                            const limit = Math.max(baseInput*1.2,headerRoom);
+                            element.style.setProperty('--keyboard-field-limit',limit+'px');
+                            handle.setAttribute('aria-valuenow',String(element.offsetHeight));
+                            return fixed+baseInput+keys;
                         };
                         const save = height => {
                             preferred = height;
@@ -37604,24 +38585,25 @@ let archInstance = null;
                         const stop = event => {
                             if (!drag) return;
                             if (event?.pointerId !== undefined && event.pointerId !== drag.id) return;
-                            const id = drag.id;
+                            const {id,current} = drag;
                             drag = null;
                             document.body.classList.remove('keyboard-resizing');
                             if (handle.hasPointerCapture?.(id)) handle.releasePointerCapture(id);
-                            save(element.offsetHeight);
+                            save(current);
                         };
                         handle.addEventListener('pointerdown',event=>{
                             if (drag || !element.classList.contains('open') || (event.pointerType === 'mouse' && event.button !== 0)) return;
                             event.preventDefault(); event.stopPropagation();
                             finishKeyboardMorph();
-                            drag={id:event.pointerId,y:event.clientY,height:element.offsetHeight};
+                            const base=apply();
+                            drag={id:event.pointerId,y:event.clientY,height:base,current:base};
                             handle.setPointerCapture(event.pointerId);
                             document.body.classList.add('keyboard-resizing');
                         });
                         handle.addEventListener('pointermove',event=>{
                             if (!drag || event.pointerId !== drag.id) return;
                             event.preventDefault();event.stopPropagation();
-                            apply(drag.height + drag.y - event.clientY);
+                            drag.current=apply(drag.height + drag.y - event.clientY);
                         });
                         for (const event of ['pointerup','pointercancel','lostpointercapture']) handle.addEventListener(event,stop);
                         window.addEventListener('blur',stop);
@@ -37632,11 +38614,16 @@ let archInstance = null;
                                 preferred=null;
                                 try {window.ArchGammaAgent.storage.removeItem(key);} catch (_) {}
                                 apply();
-                            } else save(apply(element.offsetHeight + (event.key === 'ArrowUp' ? 20 : -20)));
+                            } else save(apply(apply() + (event.key === 'ArrowUp' ? 20 : -20)));
                         });
                         window.addEventListener('resize',()=>apply());
                         window.visualViewport?.addEventListener('resize',()=>apply());
-                        new ResizeObserver(()=>apply()).observe(header);
+                        window.visualViewport?.addEventListener('scroll',()=>apply());
+                        const observer=new ResizeObserver(()=>{
+                            apply();
+                            if (window.isKeyboardOpen) window.archInstance?.updateAxisSettingsPanelPosition();
+                        });
+                        for (const part of [header,panel]) observer.observe(part);
                         apply();
                         return {apply,stop};
                     }
@@ -37690,35 +38677,6 @@ let archInstance = null;
                         "chisqdist(": "chisqdist(自由度,x)",
                         "gammadist(": "gammadist(形状参数,尺度参数,x)"
                     };
-                    const geoKeyHints = {
-                        "point(": "point(点名称,x坐标,y坐标)或point(点名称,对象名称,参数)",
-                        "midpoint(": "midpoint(点名称,端点1名称,端点2名称)",
-                        "intersect(": "intersect(点名称,对象1名称,对象2名称,1或-1)",
-                        "segment(": "segment(线名称,端点1名称,端点2名称)",
-                        "ray(": "ray(线名称,起始点名称,经过点名称)",
-                        "line(": "line(线名称,端点1名称,端点2名称)",
-                        "vector(": "vector(线名称,起点名称,终点名称)",
-                        "parallelline(": "parallelline(线名称,被平行线名,经过点名)",
-                        "perpendicularline(": "perpendicularline(线名称,被垂直线名,经过点名)",
-                        "anglebisector(": "anglebisector(线名称,点1名称,顶点,点2名称)",
-                        "tangent(": "tangent(线名,数学对象名,点名)：选择离已知点最近的切点；加初始斜率按方向选解，加初始x值、初始y值按指定坐标选解；几何圆锥曲线仍用1或-1选择切线",
-                        "circle(": "circle(圆名称,圆心名,经过点名)或circle(圆名称,圆心名,半径)",
-                        "circulararc(": "circulararc(圆弧名称,圆心,起点,终点)",
-                        "ellipse(": "ellipse(椭圆名称,焦点1,焦点2,经过点)或ellipse(名称,a,b)",
-                        "parabola(": "parabola(抛物线名称,焦点名称,准线名称)",
-                        "hyperbola(": "hyperbola(双曲线名称,焦点1,焦点2,经过点)",
-                        "length(": "length(名称,端点1名称,端点2名称)",
-                        "angle(": "angle(线名称,点1名称,顶点,点2名称)",
-                        "area(": "area(名称,顶点数量,点1名称,……,点n名称)",
-                        "isparallel(": "isparallel(名称,线1名称,线2名称)",
-                        "isperpendicular(": "isperpendicular(名称,线1名称,线2名称)",
-                        "isconcyclic(": "isconcyclic(名称,点1名称,点2名称,点3名称,点4名称)",
-                        "rotate(": "rotate(新点名,旋转中心,旋转对象,度数)",
-                        "reflect(": "reflect(新点名,对称中心或对称轴,对称对象)",
-                        "translate(": "translate(新点名,向量名称,平移对象)",
-                        "polygon(": "polygon(名称,顶点数量,点1名称,……,点n名称)",
-                        "fitline(": "fitline(名称,点数,点1名称,……,点n名称)"
-                    };
                     const newFileBtn = document.getElementById('new-file-btn');
                     const loadFileBtnMenu = document.getElementById('load-file-btn');
                     const saveFileBtnMenu = document.getElementById('save-file-btn');
@@ -37729,11 +38687,40 @@ let archInstance = null;
                     let currentKeyboardPage = 1;
                     let keyboardBuffer = [];
                     let cursorPosition = 0;
+                    // Select all (Ctrl+A or holding the input for 2 s): the source that is selected, or null. Delete clears
+                    // it, the next input key replaces it, a tap on the input or an arrow key cancels it. No partial selection.
+                    let keyboardSelectAll = null;
+                    function setKeyboardSelectAll(on) {
+                        const source = keyboardBufferToString();
+                        keyboardSelectAll = on && source ? source : null;
+                        keyboardInputDisplay.classList.toggle('select-all', !!keyboardSelectAll);
+                    }
+                    function clearSelectedKeyboard() {
+                        if (!keyboardSelectAll) return false;
+                        setKeyboardSelectAll(false);
+                        replaceKeyboardSource('');
+                        return true;
+                    }
                     let isShiftActive = false;
                     let isPage2ShiftActive = false;
                     let isPage1ShiftActive = false;
                     let archClipboardCache = "";
                     let keyboardInputStringForarch = "";
+                    function bindKeyboardKeyEffects(button) {
+                        window.makeRubbable?.(button, {
+                            maxTranslate: 4,
+                            maxStretch: 0.08,
+                            maxSquash: 0.03,
+                            glowSize: 140,
+                            releaseSelf: true
+                        });
+                    }
+                    const typesetKeys=ArchKeypad.create(keyboard,()=>archInstance,(key,custom)=>{
+                        if (custom) clearSelectedKeyboard();
+                        if (key==='paste' && !custom) {pasteKeyboardContent(true);return;}
+                        if (custom) {insertKeyboardText(key,true);updateKeyboardInputDisplay();return;}
+                        handleVirtualKeyPress(null,key);
+                    },bindKeyboardKeyEffects);
 
                     const page2ShiftMapping = {
                         "root(": {
@@ -37833,7 +38820,7 @@ let archInstance = null;
                             shiftedKey: "gammadist("
                         },
                         "acsch(": {
-                            shiftedText: "diffat",
+                            shiftedText: "d/dx",
                             shiftedKey: "diffat("
                         },
                     };
@@ -37880,7 +38867,7 @@ let archInstance = null;
                             shiftedKey: "round("
                         },
                         ">": {
-                            shiftedText: "diffat",
+                            shiftedText: "d/dx",
                             shiftedKey: "diffat("
                         },
                         "logbase(": {
@@ -37913,42 +38900,18 @@ let archInstance = null;
                             return;
 
                         archInstance.updateAxisSettingsPanel();
-                        const zoomPill = document.getElementById('zoom-pill');
                         const statusPill = document.getElementById('status-pill');
-                        if (!zoomPill || !statusPill)
-                            return;
-
-                        const isSidebarHidden = document.body.classList.contains('sidebar-hidden') || document.body.classList.contains('annotation-sidebar-hidden');
-                        const isAnnotationMode = archInstance.isAnnotationMode;
-                        const isPortrait = archInstance.isPortraitMode;
-                        const currentMode = archInstance.currentUIMode;
-                        const isMainMode = ['plot', 'geometry', 'code', 'settings', 'statistics'].includes(currentMode);
-                        const windowHeight = window.innerHeight;
-
-                        const bigscreenView = document.body.classList.contains('bigscreen-view');
-
-                        if (archInstance.zViewControlsOpen) {
-                            statusPill.classList.add('show');
-                            if (isPortrait || isAnnotationMode) zoomPill.classList.remove('show');
-                            return;
-                        }
-                        if (isAnnotationMode || (isPortrait && !bigscreenView)) {
-                            zoomPill.classList.remove('show');
-                            statusPill.classList.remove('show');
-                            return;
-                        }
-
-                        if (isMainMode && !isSidebarHidden && windowHeight >= 150 && archInstance.showCoordinateControls) {
-                            statusPill.classList.add('show');
-                        } else {
-                            statusPill.classList.remove('show');
-                        }
-
-                        if (!bigscreenView && isMainMode && !isSidebarHidden && windowHeight >= 150 && archInstance.showCoordinateControls) {
-                            zoomPill.classList.add('show');
-                        } else {
-                            zoomPill.classList.remove('show');
-                        }
+                        if (!statusPill) return;
+                        const sidebarHidden = document.body.matches('.sidebar-hidden,.annotation-sidebar-hidden');
+                        const mainMode = ['plot', 'geometry', 'code', 'settings', 'statistics'].includes(archInstance.currentUIMode);
+                        const portraitWithoutClassroom = archInstance.isPortraitMode && !document.body.classList.contains('bigscreen-view');
+                        // Phone layout (portrait, sidebar spanning the width) never shows the pill, in 2D or 3D;
+                        // foldable and large portrait screens keep it for the 3D plot and geometry views.
+                        const phone=archInstance.isPortraitMode && window.innerWidth<=550 && !document.body.classList.contains('bigscreen-view');
+                        const spatialTools=archInstance.is3DMode && ['plot','geometry'].includes(archInstance.currentUIMode) && !window.isKeyboardOpen && !phone;
+                        archInstance.syncOperationModeControl();
+                        statusPill.classList.toggle('show', spatialTools || archInstance.zViewControlsOpen ||
+                            (mainMode && !sidebarHidden && !archInstance.isAnnotationMode && !portraitWithoutClassroom && innerHeight >= 150));
                     }
 
                     function updateShiftButtonVisual() {
@@ -38022,27 +38985,17 @@ let archInstance = null;
                                 keyBtn.textContent = isPortrait && originalKey === 'logbase(' ? 'logb' : originalText;
                                 keyBtn.dataset.key = originalKey;
                             }
+                            if (keyboard.classList.contains('arch-typeset')) {
+                                if (keyBtn.dataset.key==='^') keyBtn.innerHTML='<span class="keyboard-notation"><i>a</i><sup>b</sup></span>';
+                                if (keyBtn.dataset.key==='logbase(') keyBtn.innerHTML='<span class="keyboard-notation">log<sub>b</sub>&thinsp;<i>a</i></span>';
+                            }
                         }
                         );
                     }
 
                     function updateKeyboardPage2CharKeysAndDataKeys() {
                         const isPortrait = document.body.classList.contains('portrait-mode');
-                        const portraitAbbreviations = {
-                            "lambertw": "ltw",
-                            "sinintegral": "si",
-                            "cosintegral": "ci",
-                            "expintegral": "ei",
-                            "fresnels": "sfn",
-                            "fresnelc": "cfn",
-                            "elliptick": "kint",
-                            "elliptice": "eint",
-                            "heaviside": "heav",
-                            "normdist": "norm",
-                            "chisqdist": "chisq",
-                            "lognormdist": "lognm",
-                            "gammadist": "gmdst"
-                        };
+                        const portraitAbbreviations = ArchKeypad.shortNames;
 
                         kbdCharPage2Keys.forEach(keyBtn => {
                             const originalKey = keyBtn.getAttribute('data-original-key');
@@ -38072,11 +39025,11 @@ let archInstance = null;
                                 kbdDynamicOps[2].textContent = "int";
                                 kbdDynamicOps[2].dataset.key = "int(";
                             } else {
-                                kbdDynamicOps[0].textContent = "range";
+                                kbdDynamicOps[0].textContent = "范围";
                                 kbdDynamicOps[0].dataset.key = "range(";
-                                kbdDynamicOps[1].textContent = "llim";
+                                kbdDynamicOps[1].textContent = "下界";
                                 kbdDynamicOps[1].dataset.key = "llim(";
-                                kbdDynamicOps[2].textContent = "ulim";
+                                kbdDynamicOps[2].textContent = "上界";
                                 kbdDynamicOps[2].dataset.key = "ulim(";
                             }
                         }
@@ -38090,31 +39043,541 @@ let archInstance = null;
                         return keyboardBuffer.join('');
                     }
 
+                    function keyboardExpression(source=keyboardBufferToString()) {
+                        const layout=formulaEditor.layout;
+                        return ArchMathDisplay.enabled('keyboard') && layout?.source===source && layout.completedSource
+                            ? layout.completedSource : source;
+                    }
+
                     function stringToKeyboardBuffer(str) {
                         return Array.from(String(str));
                     }
 
-                    function updateKeyboardInputDisplay() {
-                        if (archInstance && /^(developer|aushen)$/i.test(keyboardBufferToString().trim())) {archInstance.developerMode=true;keyboardBuffer=[];cursorPosition=0;archInstance.updateDeveloperStats();}
-                        let displayHTML = "";
-                        for (let i = 0; i < keyboardBuffer.length; i++) {
-                            if (i === cursorPosition) {
-                                displayHTML += '<span class="cursor"></span>';
+                    const formulaOutput = document.getElementById('keyboard-formula');
+                    const graphField = document.getElementById('keyboard-graph-field');
+                    const rawField = document.getElementById('keyboard-raw');
+                    const literalPreview = document.getElementById('keyboard-literal-preview');
+                    const formulaEditor = new ArchFormulaEditor(formulaOutput);
+                    let keyboardFormulaSource, keyboardFormulaEnabled, keyboardFormulaRegistry, graphicalInput=false, keyboardPlotHue;
+
+                    function graphicalMode() {
+                        return ArchMathDisplay.enabled('keyboard') && !keyboardBufferToString().trimStart().startsWith('//');
+                    }
+                    // Verified and suggested delimiters share the editable buffer, but only
+                    // suggestions carry metadata. Keep it aligned across insertion and deletion.
+                    let suggestedClosers=new Map();
+                    let factorialMarks=[];
+                    const factorial=ArchMathDisplay.factorial;
+                    let nextOperatorStart=null;
+                    function replaceKeyboardSource(source,notation=null) {
+                        formulaEditor.clearFocus();
+                        formulaEditor.openingPulses.clear();
+                        suggestedClosers.clear();
+                        keyboardBuffer=stringToKeyboardBuffer(source);
+                        factorialMarks=factorial.unpack(String(source),notation);
+                        cursorPosition=keyboardBuffer.length;
+                        keyboardFormulaSource=undefined;
+                    }
+                    function spliceKeyboard(at,count,...items) {
+                        if (factorialMarks.length) {
+                            const offset=keyboardBuffer.slice(0,at).join('').length;
+                            const removed=keyboardBuffer.slice(at,at+count).join('').length;
+                            factorialMarks=factorial.shift(factorialMarks,offset,removed,items.join('').length);
+                        }
+                        const moved=new Map();
+                        for (const [pos,kind] of suggestedClosers) {
+                            if (pos<at) moved.set(pos,kind);
+                            else if (pos>=at+count) moved.set(pos+items.length-count,kind);
+                        }
+                        suggestedClosers=moved;
+                        keyboardBuffer.splice(at,count,...items);
+                    }
+                    function bufferIndex(offset) {
+                        let i=0,n=0;
+                        while (i<keyboardBuffer.length && n<offset) n+=keyboardBuffer[i++].length;
+                        return i;
+                    }
+                    function isGhostCloser(index) {
+                        const kind=suggestedClosers.get(index);
+                        return kind!==undefined && kind!=='pairedOpen';
+                    }
+                    function consumeCloser() {
+                        suggestedClosers.delete(cursorPosition++);
+                        keyboardFormulaSource=undefined;
+                    }
+                    function savedKeyboardFactorials(source) {
+                        let marks=factorialMarks, shift=0;
+                        if (!marks.length) return [];
+                        const layout=formulaEditor.layout;
+                        if (layout?.source===keyboardBufferToString() && layout.completedSource===source) {
+                            for (const edit of layout.unaryEdits) {
+                                const at=edit.at+shift;
+                                marks=factorial.shift(marks,at,0,edit.v.length);
+                                if (edit.v==='*') {
+                                    const owner=marks.filter(f=>f.start+factorial.open.length<=at && at<f.end-2)
+                                        .sort((a,b)=>b.start-a.start)[0];
+                                    if (owner) owner.stars.push(at);
+                                }
+                                shift+=edit.v.length;
                             }
-                            displayHTML += `<span class="char-span" data-index="${i}">${escapeHtml(keyboardBuffer[i])}</span>`;
                         }
-                        if (cursorPosition === keyboardBuffer.length) {
-                            displayHTML += '<span class="cursor"></span>';
+                        return factorial.pack(source,marks);
+                    }
+                    function insertFactorial() {
+                        const source=keyboardBufferToString(), offset=keyboardBuffer.slice(0,cursorPosition).join('').length;
+                        const lane=graphicalInput && formulaEditor.operandAt(offset);
+                        const field=graphicalInput && formulaEditor.fieldAt(offset);
+                        const operand=factorial.operand(source,offset,Math.max(lane?.from || 0,field?.from || 0));
+                        const start=operand.start, filled=start<offset;
+                        const stars=operand.stars.filter(at=>!factorialMarks.some(m=>m.start<at && at<m.end));
+                        const first=bufferIndex(start);
+                        spliceKeyboard(cursorPosition,0,...factorial.close);
+                        for (let i=stars.length-1;i>=0;i--) spliceKeyboard(bufferIndex(stars[i]),0,'*');
+                        spliceKeyboard(first,0,...factorial.open);
+                        const end=offset+stars.length+factorial.open.length+factorial.close.length;
+                        factorialMarks.push({start,end,stars:stars.map((at,i)=>at+factorial.open.length+i)});
+                        cursorPosition=bufferIndex(filled ? end : start+factorial.open.length);
+                        formulaEditor.clearFocus();
+                    }
+                    function removeFactorial(forward=false) {
+                        if (!graphicalMode() || !factorialMarks.length) return false;
+                        const offset=keyboardBuffer.slice(0,cursorPosition).join('').length;
+                        const mark=factorialMarks.find(f=>forward ? offset===f.start || offset===f.end-2 :
+                            offset===f.end || offset===f.start+factorial.open.length);
+                        if (!mark) return false;
+                        const left=forward ? offset===mark.start : offset===mark.start+factorial.open.length;
+                        const first=bufferIndex(mark.start), from=bufferIndex(mark.start+factorial.open.length);
+                        const to=bufferIndex(mark.end-2), end=bufferIndex(mark.end);
+                        spliceKeyboard(to,end-to);
+                        for (const star of [...mark.stars].sort((a,b)=>b-a)) spliceKeyboard(bufferIndex(star),1);
+                        spliceKeyboard(first,from-first);
+                        cursorPosition=left ? first : to-mark.stars.length-(from-first);
+                        formulaEditor.clearFocus();
+                        return true;
+                    }
+                    function materializeInferredPair(openAt,closeAt) {
+                        const {source}=formulaEditor.layout;
+                        const from=bufferIndex(openAt);
+                        let to=bufferIndex(closeAt);
+                        // A reopened draft can have virtual delimiters inside this operand.
+                        if (closeAt>source.length) {
+                            const suffix=ArchMathDisplay.missingClosers(source).slice(0,closeAt-source.length);
+                            spliceKeyboard(to,0,...suffix);
+                            for (let i=0;i<suffix.length;i++) suggestedClosers.set(to+i,'close');
+                            to+=suffix.length;
                         }
-                        keyboardInputDisplay.innerHTML = displayHTML || '<span class="cursor"></span>';
-                        const cursorEl = keyboardInputDisplay.querySelector('.cursor');
-                        if (cursorEl) {
-                            cursorEl.scrollIntoView({
-                                behavior: 'smooth',
-                                inline: 'nearest',
-                                block: 'nearest'
-                            });
+                        spliceKeyboard(to,0,')');
+                        spliceKeyboard(from,0,'(');
+                        return to+1; // buffer index of the inserted right parenthesis
+                    }
+                    function confirmUnaryOpening() {
+                        const {markers,offset}=formulaEditor;
+                        const open=markers.find(m=>m.el.dataset.fence==='auto-open' && m.from<=offset && offset<=m.to);
+                        if (!open) return false;
+
+                        const closeAt=Number(open.el.dataset.closeAt);
+                        const close=open.from===open.to ? materializeInferredPair(open.from,closeAt) : bufferIndex(closeAt);
+                        suggestedClosers.set(close,'confirmedUnaryOpen');
+                        cursorPosition=bufferIndex(open.from+1);
+                        formulaEditor.clearFocus();
+                        formulaEditor.openingPulses.set(keyboardBuffer.slice(0,cursorPosition).join(''),null);
+                        keyboardFormulaSource=undefined;
+                        return true;
+                    }
+                    function insertKeyboardText(text,fromKeypad=false,paste=false) {
+                        if (!paste && graphicalInput && (text==='(' || text==='（') && confirmUnaryOpening()) return;
+                        let range=editableOperand();
+                        if (range?.kind==='denominator' && (text==='+' || text==='-')) {
+                            const f=formulaEditor.denominatorAt(formulaEditor.offset);
+                            // In sin2x/3+2 the sign starts the next baseline term.
+                            // An explicitly grouped denominator retains its own editing scope.
+                            const layout=formulaEditor.layout;
+                            const numeratorEnd=layout.source.slice(0,f.slash).trimEnd().length;
+                            if (f.to===formulaEditor.offset && layout.unaryEdits?.some(e=>e.at===numeratorEnd && e.v===')')) {
+                                moveKeyboardRight();
+                                range=null;
+                            }
                         }
+                        if (writeKeyboardToken(text,fromKeypad,paste)===true) return;
+                        if (!range || /^[,，)\]}）]$/.test(text)) return;
+                        reconcileOperand(range);
+                    }
+                    function editableOperand() {
+                        const f=graphicalInput && !formulaEditor.virtualExit && formulaEditor.operandAt(formulaEditor.offset);
+                        if (!f || f.from>=f.to) return null;
+                        const end=bufferIndex(f.to), kind=f.script?'powerOperand':'denominator';
+                        const auto=f.grouped && suggestedClosers.get(end)===kind;
+                        if (f.grouped && !auto) return null;
+                        return {start:bufferIndex(f.from),suffix:keyboardBuffer.length-end,kind,auto};
+                    }
+                    function reconcileOperand({start,suffix,kind,auto}) {
+                        const end=keyboardBuffer.length-suffix;
+                        if (cursorPosition<start || cursorPosition>end) return;
+                        const operand=keyboardBuffer.slice(start,end).join('');
+                        const group=ArchMathDisplay.needsOperandGroup(operand,kind);
+                        if (auto && !group && suggestedClosers.get(end)===kind && keyboardBuffer[start-1]==='(') {
+                            spliceKeyboard(end,1);
+                            spliceKeyboard(start-1,1);
+                            cursorPosition--;
+                            if (nextOperatorStart!=null) nextOperatorStart--;
+                        } else if (!auto && group) {
+                            spliceKeyboard(end,0,')');
+                            suggestedClosers.set(end,kind);
+                            spliceKeyboard(start,0,'(');
+                            cursorPosition++;
+                            if (nextOperatorStart!=null) nextOperatorStart++;
+                        }
+                    }
+                    function writeKeyboardToken(text,fromKeypad,paste) {
+                        const source=keyboardBufferToString();
+                        const literal=source.trimStart().startsWith('//') || /[\\$]/.test(source) || /^\s*[A-Za-z_]\w*\s*\([^)]*\)\s*=\s*\{/.test(source);
+                        const graphic=graphicalMode() && !literal;
+                        if (graphic && !paste && (text===')' || text==='）') && confirmInferredFence(undefined,true)) return;
+                        if (graphic && !paste && (text==='(' || text==='（') && suggestedClosers.get(cursorPosition)==='pairedOpen' &&
+                            keyboardBuffer[cursorPosition-1]==='(') {
+                            suggestedClosers.delete(cursorPosition);
+                            return;
+                        }
+                        if (graphic && formulaEditor.virtualExit) {
+                            const count=formulaEditor.virtualExit.call.end-source.length;
+                            const suffix=ArchMathDisplay.missingClosers(source).slice(0,count);
+                            formulaEditor.clearFocus();
+                            spliceKeyboard(cursorPosition,0,...suffix);
+                            cursorPosition+=suffix.length;
+                            if (text===suffix.at(-1)) return;
+                        }
+                        // The first explicit '(' can confirm the exponent's source delimiter.
+                        if (graphic && text==='(' && suggestedClosers.get(cursorPosition)==='exponent' &&
+                            keyboardBuffer[cursorPosition-1]==='(' && keyboardBuffer[cursorPosition-2]==='^') {
+                            suggestedClosers.set(cursorPosition,'explicitExponent');
+                            return;
+                        }
+                        // Leave implicit operand groups before ending a function argument.
+                        if (graphic && !paste && (text===',' || text==='，')) {
+                            while (['denominator','powerOperand','exponent'].includes(suggestedClosers.get(cursorPosition))) consumeCloser();
+                            if ([',','，'].includes(keyboardBuffer[cursorPosition]) &&
+                                formulaEditor.layout?.argumentSeparators.has(keyboardBuffer.slice(0,cursorPosition).join('').length)) {
+                                cursorPosition++;
+                                return;
+                            }
+                        }
+                        if (graphic && !paste && (text===')' || text==='）') && ['powerOperand','exponent'].includes(suggestedClosers.get(cursorPosition))) {
+                            // The enclosing call's typed close comes after synthetic operand groups.
+                            while (['powerOperand','denominator','exponent'].includes(suggestedClosers.get(cursorPosition))) consumeCloser();
+                            if (keyboardBuffer[cursorPosition]===text) consumeCloser();
+                            return;
+                        }
+                        const field=graphic && formulaEditor.focused;
+                        if (field?.commasNeeded && !/^[)\]}]$/.test(text)) {
+                            // A blank future argument has no characters. Materialise only
+                            // the separators required by the first edit to that argument.
+                            const at=bufferIndex(field.from);
+                            spliceKeyboard(at,0,...Array(field.commasNeeded).fill(','));
+                            cursorPosition=at+field.commasNeeded;
+                        }
+                        if (!paste && !literal && text.length===1 && ')]}）'.includes(text) && keyboardBuffer[cursorPosition]===text &&
+                            (graphic || suggestedClosers.has(cursorPosition))) {
+                            consumeCloser();
+                            return;
+                        }
+                        if (graphic && !paste && formulaEditor.layout?.unaryEdits && (text==='!' || fromKeypad && text==='gamma(1+')) {
+                            insertFactorial();
+                            return true; // the complete wrapper is already one operand
+                        }
+                        const left=keyboardBuffer.slice(0,cursorPosition).join('');
+                        const square=graphic && fromKeypad && text==='^2';
+                        if (square) text='^';
+                        const raisesPower=text==='^' || (paste && text.startsWith('^'));
+                        const outside=graphic && formulaEditor.fractionExit;
+                        if (outside && !/^[,)\]}]$/.test(text)) {
+                            if (raisesPower) {
+                                const first=bufferIndex(outside.start);
+                                spliceKeyboard(cursorPosition++,0,')');
+                                spliceKeyboard(first,0,'(');cursorPosition++;
+                            } else if (/^[\p{L}\d.(（_]/u.test(text)) spliceKeyboard(cursorPosition++,0,'*');
+                        }
+                        const power=graphic && !outside && (formulaEditor.powerExit ||
+                            formulaEditor.markers.find(m=>m.kind==='groupPower' && m.end===left.length));
+                        if (power && !/^[,)\]}]$/.test(text)) {
+                            const parents=formulaEditor.powerStops(power.end);
+                            const parent=parents[parents.indexOf(power)+1];
+                            let start=bufferIndex(power.from);
+                            if (parent) {
+                                spliceKeyboard(cursorPosition,0,')');
+                                suggestedClosers.set(cursorPosition,'close');
+                                spliceKeyboard(bufferIndex(parent.to),0,'(');
+                                cursorPosition++; start++;
+                            }
+                            if (raisesPower) {
+                                spliceKeyboard(cursorPosition++,0,')');
+                                spliceKeyboard(start,0,'(');
+                                cursorPosition++;
+                            } else if (/^[\p{L}\d.(（_]/u.test(text)) spliceKeyboard(cursorPosition++,0,'*');
+                            formulaEditor.powerExit=null;
+                        }
+                        if (paste) {
+                            const chars=stringToKeyboardBuffer(text);
+                            for (let i=0;i<chars.length;i+=8192) {
+                                const chunk=chars.slice(i,i+8192);
+                                spliceKeyboard(cursorPosition,0,...chunk);
+                                cursorPosition+=chunk.length;
+                            }
+                            return;
+                        }
+                        if (graphic && text==='^') {
+                            if (square) {
+                                spliceKeyboard(cursorPosition,0,'^','(','2',')');
+                                cursorPosition+=4;
+                                return;
+                            }
+                            spliceKeyboard(cursorPosition,0,'^','(',')');
+                            cursorPosition+=2;
+                            suggestedClosers.set(cursorPosition,'exponent');
+                            return;
+                        }
+                        const arity=graphic && fromKeypad && ArchMathDisplay.keypadArity(left,text,source);
+                        if (arity) {
+                            if (['sum(','int(','prod('].includes(text))
+                                nextOperatorStart=keyboardBuffer.slice(0,cursorPosition).join('').length;
+                            spliceKeyboard(cursorPosition,0,text,...Array(arity-1).fill(','),')');
+                            cursorPosition++;
+                            return;
+                        }
+                        if (!literal && text==='π') text='pi';
+                        if (graphic && text.length===1 && /[sldr]/i.test(text) && !/^[（(]/.test(keyboardBuffer[cursorPosition] || '') &&
+                            ArchMathDisplay.completesFencedName(left+text,left+text+source.slice(left.length))) {
+                            spliceKeyboard(cursorPosition,0,text,'(',')');
+                            cursorPosition+=2;
+                            suggestedClosers.set(cursorPosition,'pairedOpen');
+                            return;
+                        }
+                        const closer=graphic && ArchMathDisplay.closingFor[text.at(-1)];
+                        spliceKeyboard(cursorPosition,0,text,...(closer?[closer]:[]));
+                        cursorPosition++;
+                        if (closer && !ArchMathDisplay.fencedOperators.has(text.slice(0,-1).toLowerCase())) {
+                            const functionKey=fromKeypad && /^[A-Za-z_]\w*\($/.test(text);
+                            suggestedClosers.set(cursorPosition,functionKey?'functionKey':'close');
+                        }
+                    }
+                    // The layout stores source boundaries for both typed and inferred fences.
+                    // Confirm an inferred pair when leaving it, so the next edit lands outside.
+                    function confirmInferredFence(openOffset,typedClose=false) {
+                        if (!graphicalInput) return false;
+                        const {layout,offset}=formulaEditor;
+                        const operand=layout.unaryOperands.find(f=>{
+                            if (!f.inferred) return false;
+                            if (openOffset!==undefined) return f.from===openOffset;
+                            if (offset===f.to) return true;
+                            // An explicit close can shorten an inferred product, after its
+                            // inner groups have been closed.
+                            return typedClose && f.from<=offset && offset<f.to &&
+                                !ArchMathDisplay.missingClosers(layout.source.slice(f.from,offset));
+                        });
+                        if (!operand) return false;
+                        const close=materializeInferredPair(operand.from,typedClose ? offset : operand.to);
+                        cursorPosition=close+1;
+                        formulaEditor.clearFocus();
+                        return true;
+                    }
+                    function removeFencedOperand(forward=false) {
+                        if (!graphicalInput) return false;
+                        const offset=formulaEditor.offset;
+                        const atLeft=f=>forward ? offset===f.start || (!f.inferred && offset===f.from-1) : offset===f.from;
+                        const operand=formulaEditor.layout.unaryOperands.find(f=>f.paired && (atLeft(f) ||
+                            (forward ? f.to===offset : f.end===offset && !f.inferred)));
+                        if (!operand) return false;
+                        const start=bufferIndex(operand.start), from=bufferIndex(operand.from);
+                        const to=bufferIndex(operand.to), end=bufferIndex(operand.end);
+                        spliceKeyboard(to,end-to);
+                        spliceKeyboard(start,from-start);
+                        cursorPosition=atLeft(operand) ? start : to-(from-start);
+                        formulaEditor.clearFocus();
+                        return true;
+                    }
+                    function deleteKeyboardText() {
+                        const range=editableOperand(), before=keyboardBuffer.length;
+                        deleteKeyboardUnit();
+                        if (range?.auto && keyboardBuffer.length<before) reconcileOperand(range);
+                    }
+                    function removeEmptyKeyboardTemplate(forward=false) {
+                        if (!graphicalInput) return false;
+                        const {layout,offset}=formulaEditor;
+                        const call=layout.calls.find(c=>c.empty && (offset>c.open && offset<=c.close ||
+                            offset===(forward ? c.start : c.end)));
+                        if (!call) return false;
+                        const first=bufferIndex(call.start), last=bufferIndex(call.end);
+                        spliceKeyboard(first,last-first);
+                        cursorPosition=first;
+                        formulaEditor.clearFocus();
+                        return true;
+                    }
+                    function deleteKeyboardUnit() {
+                        if (removeFactorial() || removeFencedOperand() || removeEmptyKeyboardTemplate()) return;
+                        if (graphicalMode() && keyboardBuffer[cursorPosition]===')' && keyboardBuffer[cursorPosition-1]==='(' &&
+                            keyboardBuffer[cursorPosition-2]==='^') {
+                            cursorPosition-=2;
+                            spliceKeyboard(cursorPosition,3);
+                            return;
+                        }
+                        // The two delimiters represent an editor boundary, never a
+                        // character to erase on its own.
+                        if (graphicalInput) {
+                            const offset=formulaEditor.offset;
+                            const group=formulaEditor.layout.powers.find(p=>p.grouped && (p.end===offset || p.from===offset));
+                            if (group) {
+                                setKeyboardOffset(group.end===offset ? group.to : group.operator);
+                                return;
+                            }
+                        }
+                        if (graphicalInput && formulaEditor.fractionExit) {moveKeyboardLeft();return;}
+                        if (graphicalInput && formulaEditor.virtualExit) {moveKeyboardLeft();return;}
+                        if (graphicalMode() && formulaEditor.powerExit) {formulaEditor.stepPower(formulaEditor.offset,-1); return;}
+                        if (graphicalInput) {
+                            const offset=formulaEditor.offset, field=formulaEditor.fieldAt(offset);
+                            if (field && offset===field.from) {
+                                moveKeyboardLeft();
+                                return;
+                            }
+                            const atom=formulaEditor.layout?.atoms.find(a=>a.to===offset);
+                            if (atom) {
+                                const first=bufferIndex(atom.from);
+                                spliceKeyboard(first,cursorPosition-first);cursorPosition=first;
+                                return;
+                            }
+                        }
+                        if (!cursorPosition) return;
+                        const open=keyboardBuffer[cursorPosition-1], close=keyboardBuffer[cursorPosition];
+                        const pair=(graphicalMode() || suggestedClosers.has(cursorPosition)) && ArchMathDisplay.closingFor[open.at(-1)]===close;
+                        spliceKeyboard(--cursorPosition,pair?2:1);
+                    }
+                    function setKeyboardOffset(offset) {
+                        if (offset==null) return;
+                        if (graphicalInput) for (const f of factorialMarks) {
+                            if (offset>f.start && offset<f.start+factorial.open.length) offset=f.start+factorial.open.length;
+                            if (offset>f.end-2 && offset<f.end) offset=f.end;
+                        }
+                        cursorPosition=bufferIndex(offset);
+                    }
+                    function moveKeyboardLeft() {
+                        if (graphicalInput && formulaEditor.fractionExit) {
+                            setKeyboardOffset(formulaEditor.stepFraction(formulaEditor.offset,-1));return;
+                        }
+                        if (graphicalInput && formulaEditor.stepPower(formulaEditor.offset,-1)) return;
+                        const exponent=graphicalInput && formulaEditor.layout.powers.find(p=>p.grouped && p.from===formulaEditor.offset);
+                        if (exponent) {setKeyboardOffset(exponent.operator);return;}
+                        const target=graphicalInput ? formulaEditor.horizontal(formulaEditor.offset,-1) : null;
+                        if (target!=null) {setKeyboardOffset(target);return;}
+                        if (cursorPosition>0) {
+                            cursorPosition--;
+                            if (graphicalInput) formulaEditor.powerExit=formulaEditor.powerStops(keyboardBuffer.slice(0,cursorPosition).join('').length).at(-1) || null;
+                        }
+                    }
+                    function moveKeyboardRight() {
+                        if (graphicalInput && !formulaEditor.fractionExit && formulaEditor.stepPower(formulaEditor.offset,1)) return;
+                        const exponent=graphicalInput && formulaEditor.layout.powers.find(p=>p.grouped && p.operator===formulaEditor.offset);
+                        if (exponent) {setKeyboardOffset(exponent.from);return;}
+                        const end=graphicalInput ? formulaEditor.stepFraction(formulaEditor.offset,1) : null;
+                        if (end!=null) {
+                            const next=bufferIndex(end);
+                            if (next>cursorPosition && suggestedClosers.has(cursorPosition)) consumeCloser();
+                            setKeyboardOffset(end);
+                            return;
+                        }
+                        if (confirmInferredFence()) return;
+                        const target=graphicalInput ? formulaEditor.horizontal(formulaEditor.offset,1) : null;
+                        if (target!=null) {
+                            if (target>formulaEditor.offset && suggestedClosers.has(cursorPosition) &&
+                                target===formulaEditor.offset+1 && !formulaEditor.focused) consumeCloser();
+                            else setKeyboardOffset(target);
+                            return;
+                        }
+                        if (cursorPosition<keyboardBuffer.length) {
+                            if (suggestedClosers.has(cursorPosition)) consumeCloser();
+                            else cursorPosition++;
+                        } else if (graphicalMode()) {
+                            const closer=ArchMathDisplay.missingClosers(keyboardBufferToString())[0];
+                            if (closer) insertKeyboardText(closer);
+                        }
+                    }
+                    let lastGeometryHint='';
+                    function updateKeyboardInputDisplay() {
+                        if (keyboardSelectAll !== null && keyboardSelectAll !== keyboardBufferToString()) setKeyboardSelectAll(false);
+                        if (archInstance && /^(developer|aushen)$/i.test(keyboardBufferToString().trim())) {archInstance.developerMode=true;suggestedClosers.clear();factorialMarks=[];keyboardBuffer=[];cursorPosition=0;archInstance.updateDeveloperStats();}
+                        const source=keyboardBufferToString(), math=ArchMathDisplay.enabled('keyboard');
+                        typesetKeys.setMode(math);
+                        if (keyboard.classList.contains('arch-typeset') !== math) {
+                            keyboard.classList.toggle('arch-typeset',math);
+                            updateKeyboardPage1KeysAndDataKeys();
+                        }
+                        const missing=ArchMathDisplay.missingClosers(source);
+                        let beforeCursor=keyboardBuffer.slice(0,cursorPosition).join('');
+                        const geoHint=isKeyboardOpen&&!keyboardSubmitCallback?ArchMathDisplay.geometryHint(beforeCursor):null;
+                        const hintKey=geoHint&&!geoHint.closed?geoHint.name+':'+geoHint.index:'';
+                        // With math typesetting the command bubble stays until the call is closed, shows the argument
+                        // steps and offers the other constructions; picking one re-lays out the placeholders.
+                        ArchGeometryGuide.commandHint(archInstance,math&&hintKey?geoHint:null,index=>{
+                            ArchMathDisplay.preferGeometryForm(geoHint.name,index);
+                            keyboardFormulaSource=null;updateKeyboardInputDisplay();
+                        });
+                        if(!math && hintKey && hintKey!==lastGeometryHint)archInstance.showTopPrompt(geoHint.text,false,3500);
+                        lastGeometryHint=hintKey;
+                        const registry=archInstance?._entryVirtual?.inkRegistry;
+                        const layout=formulaEditor.layout;
+                        const hintChanged=layout && layout.hintOffset!==beforeCursor.length &&
+                            (layout.hintPositions.has(layout.hintOffset) || layout.hintPositions.has(beforeCursor.length));
+                        if (keyboardFormulaSource!==source || keyboardFormulaEnabled!==math || keyboardFormulaRegistry!==registry ||
+                            hintChanged || (math && isKeyboardOpen && !source && !graphicalInput)) {
+                            keyboardFormulaRegistry=registry;
+                            keyboardFormulaSource=source;
+                            keyboardFormulaEnabled=math;
+                            const offsets=new Map(), cuts=[];
+                            let char=0;
+                            for (let i=0; i<keyboardBuffer.length; i++) {
+                                const token=keyboardBuffer[i];
+                                if (isGhostCloser(i)) offsets.set(char,suggestedClosers.get(i));
+                                if (token==='pi' || /^[a-zA-Z_][\w]*\($/.test(token)) cuts.push(char,char+token.length);
+                                char+=token.length;
+                            }
+                            graphicalInput=formulaEditor.render(math && isKeyboardOpen ? ArchMathDisplay.keyboardLayout(source,offsets,cuts,beforeCursor.length,factorialMarks) : null);
+                            graphField.hidden=!graphicalInput;
+                            rawField.parentElement.hidden=graphicalInput;
+                            keyboardInputDisplay.classList.toggle('graphical',graphicalInput);
+                            literalPreview.innerHTML=math && !graphicalInput && !source.trimStart().startsWith('//')
+                                ? ArchMathDisplay.scrollHTML(ArchMathDisplay.expression(source,{},true)) : '';
+                        }
+                        if (nextOperatorStart!=null) {
+                            if (graphicalInput) setKeyboardOffset(formulaEditor.startOperator(nextOperatorStart));
+                            nextOperatorStart=null;
+                            beforeCursor=keyboardBuffer.slice(0,cursorPosition).join('');
+                        }
+                        keyboardInputDisplay.dataset.beforeCursor=beforeCursor;
+                        if (archInstance) ArchKeyboardPreview.update(archInstance,
+                            isKeyboardOpen && !keyboardSubmitCallback && !formulaEditor.layout?.incompleteOperand
+                                ? (formulaEditor.layout?.completedSource ?? (source+(graphicalInput?missing:''))).trim() : '', keyboardPlotHue);
+                        if (graphicalInput) {
+                            rawField.replaceChildren();
+                            formulaEditor.place(beforeCursor.length);
+                            graphField.refresh?.();
+                            return;
+                        }
+                        let displayHTML = '';
+                        const units=math ? ArchMathDisplay.displayUnits(source,true) : null;
+                        let charOffset=0;
+                        for (let i=0; i<keyboardBuffer.length; i++) {
+                            if (i===cursorPosition) displayHTML+='<span class="cursor"></span>';
+                            if(i===cursorPosition && hintKey && isGhostCloser(i))displayHTML+='<span class="keyboard-ghost" aria-hidden="true">'+escapeHtml(geoHint.suffix)+'</span>';
+                            const ink=isGhostCloser(i)?' keyboard-ghost':/[()[\]{}（）,，]/.test(keyboardBuffer[i])?' entered-fence':'';
+                            const token=keyboardBuffer[i];
+                            const symbol=units ? units.slice(charOffset,charOffset+token.length).join('') : token;
+                            charOffset+=token.length;
+                            displayHTML+='<span class="char-span'+ink+'" data-index="'+i+'">'+escapeHtml(symbol)+'</span>';
+                        }
+                        if (cursorPosition===keyboardBuffer.length) displayHTML+='<span class="cursor"></span>';
+                        if(cursorPosition===keyboardBuffer.length && hintKey)displayHTML+='<span class="keyboard-ghost" aria-hidden="true">'+escapeHtml(geoHint.suffix)+'</span>';
+                        if (missing) displayHTML+='<span class="keyboard-ghost" aria-hidden="true">'+escapeHtml(missing)+'</span>';
+                        rawField.innerHTML=displayHTML;
+                        rawField.parentElement.refresh?.();
+                        rawField.querySelector('.cursor')?.scrollIntoView({inline:'nearest',block:'nearest'});
                     }
 
                     function setActiveKeyboardPage(pageNumberStr) {
@@ -38131,6 +39594,7 @@ let archInstance = null;
                                 page.classList.add('active');
                         }
                         );
+                        typesetKeys.pageChanged();
                         isShiftActive = false;
                         updateShiftButtonVisual();
                         updateKeyboardCharKeysCase();
@@ -38237,8 +39701,11 @@ let archInstance = null;
                         };
                     }
 
-                    function openKeyboard(initialValue="", callback=null) {
+                    function openKeyboard(initialValue="", callback=null, factorialNotation=null) {
+                        setKeyboardSelectAll(false);
+                        archInstance?.plotSidebar?.leave();
                         const wasOpen = isKeyboardOpen;
+                        if (!wasOpen) keyboardPlotHue = archInstance?.entries[archInstance.editingEntryIndex]?.color?.h ?? Math.floor(Math.random()*101);
                         const morphFrom = wasOpen ? null : getKeyboardMorphSourceRect();
                         isKeyboardOpen = true;
                         window.isKeyboardOpen = true;
@@ -38247,9 +39714,8 @@ let archInstance = null;
                         archInstance?.updateAxisSettingsPanelPosition();
                         if (!wasOpen)
                             playKeyboardOpenMorph(morphFrom);
-                        keyboardBuffer = stringToKeyboardBuffer(initialValue);
+                        replaceKeyboardSource(initialValue,factorialNotation);
                         keyboardSubmitCallback = callback;
-                        cursorPosition = keyboardBuffer.length;
                         keyboardInputStringForarch = "";
 
                         isShiftActive = false;
@@ -38268,10 +39734,16 @@ let archInstance = null;
                     }
 
                     function closeKeyboard(submit=false) {
+                        setKeyboardSelectAll(false);
+                        ArchKeyboardPreview.clear(archInstance);
+                        typesetKeys.hideMenu();
                         keyboardHeightController.stop();
+                        const entered = keyboardExpression();
+                        const notation=submit ? savedKeyboardFactorials(entered) : [];
+                        const submitted = submit ? entered + ArchMathDisplay.missingClosers(entered) : entered;
                         const continuousSubmit = submit && keyboardSubmitCallback?.keepOpenOnSubmit;
                         if (continuousSubmit) {
-                            const result = keyboardSubmitCallback(keyboardBufferToString());
+                            const result = keyboardSubmitCallback(submitted);
                             if (result?.keepOpen)
                                 return;
                         }
@@ -38286,17 +39758,17 @@ let archInstance = null;
 
                         if (submit) {
                             if (keyboardSubmitCallback && !continuousSubmit) {
-                                keyboardSubmitCallback(keyboardBufferToString());
-                            } else if (!keyboardSubmitCallback && archInstance && archInstance.editingEntryIndex !== -1) {
-                                archInstance.applyEditToEntry(keyboardBufferToString());
-                            } else if (archInstance && keyboardBufferToString().trim() !== "") {
-                                archInstance.addEntry(keyboardBufferToString());
+                                keyboardSubmitCallback(submitted);
+                            } else if (!keyboardSubmitCallback && archInstance && keyboardBufferToString().trim() !== "") {
+                                ArchPlotDimension.submit(archInstance,submitted,{plotHue:keyboardPlotHue,mathFactorials:notation});
                             }
                         }
 
                         keyboardSubmitCallback = null;
                         if (archInstance)
                             archInstance.editingEntryIndex = -1;
+                        suggestedClosers.clear();
+                        factorialMarks=[];
                         keyboardBuffer = [];
                         keyboardInputStringForarch = "";
 
@@ -38315,8 +39787,8 @@ let archInstance = null;
                             openKeyboard();
                     }
 
-                    window.globalOpenKeyboardForEdit = function(initialValue) {
-                        openKeyboard(initialValue);
+                    window.globalOpenKeyboardForEdit = function(initialValue,notation) {
+                        openKeyboard(initialValue,null,notation);
                     }
                     ;
                     window.globalOpenKeyboardForValue = function(initialValue, callback) {
@@ -38326,9 +39798,24 @@ let archInstance = null;
 
                     try {
                         archInstance = new ArchEngine();
+                        ArchSpatialUI.attach(archInstance);
+                        ArchGeometryGuide.attach(archInstance);
+                        ArchUndoHistory.attach(archInstance);
                         window.archInstance = archInstance;
+                        archInstance.refreshOpenKeyboardLayout=()=>{if(isKeyboardOpen) typesetKeys.refresh();};
                         initializeArchDeveloperMetrics(archInstance);
                         new ArchAsyncDrawing(archInstance);
+                        const refreshMath = () => {
+                            archInstance.updateEntryList({rows:archInstance.entries});
+                            archInstance.annotationLayerDirty = true;
+                            archInstance.requestDraw();
+                        };
+                        ArchMathDisplay.bind('appearance','math-appearance',()=>{
+                            refreshMath();updateKeyboardInputDisplay();
+                        });
+                        archInstance.plotSidebar=ArchPlotSidebar.create(archInstance);
+                        window.addEventListener('arch-app-compatibility-change', () => archInstance.syncSidebarMathPlayback());
+                        MathJax.startup.promise.then(refreshMath);
                         void window.ArchApp.start(archInstance);
                         window.alert = message => archInstance.showTopPrompt(String(message), true, 1800);
 
@@ -39085,7 +40572,7 @@ let archInstance = null;
                             el.classList.add('rubbable');
                             if (opts.glowSize)
                                 el.style.setProperty('--glow-size', opts.glowSize + 'px');
-                            const glow = document.createElement('div');
+                            const glow = document.createElement('span');
                             glow.className = 'rub-glow';
                             el.prepend(glow);
 
@@ -39285,11 +40772,8 @@ let archInstance = null;
                             releaseSelf: true
                         });
 
-                        makeRubbable(document.getElementById('zoom-pill'), {
-                            releaseActions: ['zoom-in-btn', 'zoom-center-btn', 'zoom-out-btn']
-                        });
                         makeRubbable(document.getElementById('status-pill'), {
-                            releaseActions: ['coordinate-settings-btn', 'fullscreen-btn', 'coord-lock-btn', 'var-lock-btn'],
+                            releaseActions: ['coordinate-settings-btn', 'dimension-toggle-btn', 'coord-lock-btn', 'var-lock-btn'],
                             releaseByElement: true,
                             ignorePointerSelector: '#status-pill.z-height-open'
                         });
@@ -39297,7 +40781,7 @@ let archInstance = null;
                         const expressionButtonRub = {
                             maxTranslate: 4, maxStretch: 0.08, maxSquash: 0.03, glowSize: 180
                         };
-                        for (const id of ['keyboard-toggle-btn', 'portrait-collapse-btn', 'portrait-nav-toggle-btn']) {
+                        for (const id of ['keyboard-toggle-btn', 'plot-input-menu-btn', 'portrait-collapse-btn', 'portrait-nav-toggle-btn']) {
                             makeRubbable(document.getElementById(id), {
                                 ...expressionButtonRub, releaseActions: [id],
                                 ignorePointerSelector: id === 'portrait-nav-toggle-btn' ? '#sidebar-nav-buttons' : null
@@ -39316,15 +40800,6 @@ let archInstance = null;
                         );
 
                         makeRubbable(showSidebarBtn, {...expressionButtonRub, releaseSelf:true});
-
-                        makeRubbable(document.getElementById('plot-actions-pill'), {
-                            maxTranslate: 4,
-                            maxStretch: 0.08,
-                            maxSquash: 0.03,
-                            glowSize: 180,
-                            releaseAxis: 'x',
-                            releaseActions: ['category-filter-btn', 'undo-btn-sidebar', 'redo-btn-sidebar']
-                        });
 
                         makeRubbable(document.getElementById('code-pill'), {
                             maxTranslate: 4,
@@ -39352,17 +40827,12 @@ let archInstance = null;
                             maxStretch: 0.08,
                             maxSquash: 0.03,
                             glowSize: 180,
-                            releaseActions: ['top-right-script-btn', 'top-right-menu-icon', 'ai-chat-btn'],
+                            releaseActions: ['top-right-script-btn', 'top-right-menu-icon', 'ai-chat-btn', 'top-right-mode-btn'],
                             releaseByElement: true
                         });
 
-                        document.querySelectorAll('#keyboard .btn').forEach(btn => makeRubbable(btn, {
-                            maxTranslate: 4,
-                            maxStretch: 0.08,
-                            maxSquash: 0.03,
-                            glowSize: 140,
-                            releaseSelf: true
-                        }));
+                        document.querySelectorAll('#keyboard .btn:not(:where(#keyboard.arch-typeset #keyboard-page-4 .btn))')
+                            .forEach(bindKeyboardKeyEffects);
 
                         makeRubbable(document.getElementById('annotation-menu'), {
                             maxTranslate: 3,
@@ -39371,7 +40841,8 @@ let archInstance = null;
                             glowSize: 220
                         });
 
-                        document.querySelectorAll('.ssc-knob').forEach(k => makeRubbable(k, {
+                        // The settings page switcher keeps a plain knob: the press, stretch and light effects fought the horizontal drag.
+                        document.querySelectorAll('.ssc-knob:not(.settings-nav-knob)').forEach(k => makeRubbable(k, {
                             maxTranslate: 2,
                             maxStretch: 0.05,
                             maxSquash: 0.02,
@@ -39716,17 +41187,98 @@ let archInstance = null;
                         e.stopPropagation();
                         const userInput = prompt("请输入算式:", keyboardBufferToString());
                         if (userInput !== null) {
-                            keyboardBuffer = stringToKeyboardBuffer(userInput);
-                            cursorPosition = keyboardBuffer.length;
+                            replaceKeyboardSource(userInput);
                             updateKeyboardInputDisplay();
                         }
                     }
                     );
 
+                    // Touch browsers may retarget the subsequent click to a nearby larger
+                    // glyph. Use the released pointer's coordinates, and leave pans to the strip.
+                    function placeFormulaCursor(x,y,hit,slop) {
+                        setKeyboardOffset(formulaEditor.nearest(x,y,0,hit,slop));
+                        let close=hit?.closest?.('[data-inferred-right]');
+                        // A thin bar or the hollow part of a floor/ceiling glyph may
+                        // hit the SVG itself, especially with rounded touch coordinates.
+                        if (!close && !hit?.closest?.('[data-kind="leaf"],[data-kind="slot"]')) {
+                            let nearest=slop ? 3 : 1;
+                            for (const el of formulaOutput.querySelectorAll('[data-inferred-right]')) {
+                                const box=el.getBoundingClientRect();
+                                const distance=Math.max(box.left-x,0,x-box.right);
+                                if (y>=box.top && y<=box.bottom && distance<=nearest) {
+                                    close=el;
+                                    nearest=distance;
+                                }
+                            }
+                        }
+                        if (close) confirmInferredFence(Number(close.dataset.inferredRight));
+                        updateKeyboardInputDisplay();
+                    }
+                    let pendingFormulaTap=null, lastFormulaTap=-Infinity;
+                    // Holding the input for 2 s selects everything; that release is not a tap. Tapping the input again
+                    // (mouse or touch) cancels the selection and places the caret as usual.
+                    let selectAllPress=null, swallowInputClick=false;
+                    keyboardInputDisplay.addEventListener('pointerdown', e=>{
+                        if (!e.isPrimary || e.button>0) return;
+                        clearTimeout(selectAllPress?.timer);
+                        swallowInputClick=false;
+                        const press={id:e.pointerId,x:e.clientX,y:e.clientY,fired:false};
+                        press.timer=setTimeout(()=>{
+                            if (selectAllPress!==press || !keyboardBufferToString()) return;
+                            press.fired=true;pendingFormulaTap=null;
+                            setKeyboardSelectAll(true);
+                            navigator.vibrate?.(12);
+                        },2000);
+                        selectAllPress=press;
+                    },true);
+                    window.addEventListener('pointermove', e=>{
+                        const press=selectAllPress;
+                        if (press && !press.fired && press.id===e.pointerId && Math.hypot(e.clientX-press.x,e.clientY-press.y)>10) {
+                            clearTimeout(press.timer);selectAllPress=null;
+                        }
+                    },true);
+                    const endSelectAllPress=e=>{
+                        const press=selectAllPress;
+                        if (!press || press.id!==e.pointerId) return;
+                        clearTimeout(press.timer);selectAllPress=null;
+                        if (press.fired) {
+                            pendingFormulaTap=null;swallowInputClick=e.type==='pointerup';
+                        } else if (keyboardSelectAll && e.type==='pointerup') setKeyboardSelectAll(false);
+                    };
+                    window.addEventListener('pointerup',endSelectAllPress,true);
+                    window.addEventListener('pointercancel',endSelectAllPress,true);
+                    keyboardInputDisplay.addEventListener('click', e=>{
+                        if (!swallowInputClick) return;
+                        swallowInputClick=false;
+                        e.stopImmediatePropagation();e.preventDefault();
+                    },true);
+                    keyboardInputDisplay.addEventListener('contextmenu', e=>{if (selectAllPress || keyboardSelectAll) e.preventDefault();});
+                    keyboardInputDisplay.addEventListener('pointerdown', e=>{
+                        if (!e.isPrimary) return;
+                        // WebKit labels the compatibility click after touch as a mouse
+                        // click. A real mouse press starts its own pointer sequence.
+                        if (e.pointerType==='mouse') {lastFormulaTap=-Infinity;return;}
+                        pendingFormulaTap={id:e.pointerId,x:e.clientX,y:e.clientY,left:formulaOutput.scrollLeft};
+                    });
+                    formulaOutput.addEventListener('pointercancel', ()=>{pendingFormulaTap=null;});
+                    formulaOutput.addEventListener('pointerup', e=>{
+                        const tap=pendingFormulaTap;
+                        pendingFormulaTap=null;
+                        if (!graphicalInput || !tap || tap.id!==e.pointerId) return;
+                        lastFormulaTap=e.timeStamp;
+                        if (Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>9 || Math.abs(formulaOutput.scrollLeft-tap.left)>2) return;
+                        const hit=document.elementFromPoint(e.clientX,e.clientY);
+                        placeFormulaCursor(e.clientX,e.clientY,hit,12);
+                    });
                     keyboardInputDisplay.addEventListener('click', (e) => {
                         e.stopPropagation();
+                        if (graphicalInput) {
+                            if (e.detail && e.timeStamp-lastFormulaTap<500) return;
+                            placeFormulaCursor(e.clientX,e.clientY,e.target);
+                            return;
+                        }
                         const rect = keyboardInputDisplay.getBoundingClientRect();
-                        const clickX = e.clientX - rect.left + keyboardInputDisplay.scrollLeft;
+                        const clickX = e.clientX;
                         const charSpans = Array.from(keyboardInputDisplay.querySelectorAll('.char-span'));
                         let newCursorPos = keyboardBuffer.length;
                         if (charSpans.length === 0) {
@@ -39734,7 +41286,9 @@ let archInstance = null;
                         } else {
                             for (let i = 0; i < charSpans.length; i++) {
                                 const span = charSpans[i];
-                                const spanMidX = span.offsetLeft - keyboardInputDisplay.scrollLeft + span.offsetWidth / 2;
+                                const bounds = span.getBoundingClientRect();
+                                if (!bounds.width) continue;
+                                const spanMidX = bounds.left + bounds.width / 2;
                                 if (clickX < spanMidX) {
                                     newCursorPos = i;
                                     break;
@@ -39749,7 +41303,9 @@ let archInstance = null;
                     if (keyboardCopyBtn) {
                         keyboardCopyBtn.addEventListener('click', (e) => {
                             e.stopPropagation();
-                            const textToCopy = keyboardBufferToString();
+                            const textToCopy = keyboardExpression();
+                            archClipboardCache=textToCopy;
+                            keyboardInputDisplay.focus({preventScroll:true});
                             const fallbackToArchCache = () => {
                                 archClipboardCache = textToCopy;
                                 if (archInstance)
@@ -39758,9 +41314,7 @@ let archInstance = null;
                             ;
                             if (navigator.clipboard && navigator.clipboard.writeText) {
                                 navigator.clipboard.writeText(textToCopy).then( () => {
-                                    const originalHTML = keyboardCopyBtn.innerHTML;
-                                    keyboardCopyBtn.textContent = "已复制";
-                                    setTimeout( () => keyboardCopyBtn.innerHTML = originalHTML, 1000);
+                                    archInstance?.showTopPrompt('已复制',false,1000);
                                 }
                                 ).catch(err => {
                                     console.error('Could not copy text: ', err);
@@ -39774,40 +41328,21 @@ let archInstance = null;
                         );
                     }
 
-                    if (keyboardPasteBtn) {
-                        keyboardPasteBtn.addEventListener('click', (e) => {
-                            e.stopPropagation();
-                            const loadFromArchCache = () => {
-                                if (archClipboardCache) {
-                                    keyboardBuffer = stringToKeyboardBuffer(archClipboardCache);
-                                    cursorPosition = keyboardBuffer.length;
-                                    updateKeyboardInputDisplay();
-                                    if (archInstance)
-                                        archInstance.showTopPrompt('已从Arch缓存加载', false, 2000);
-                                } else if (archInstance) {
-                                    archInstance.showTopPrompt('Arch缓存为空', true, 2000);
-                                }
-                            }
-                            ;
-                            if (navigator.clipboard && navigator.clipboard.readText) {
-                                navigator.clipboard.readText().then(text => {
-                                    if (text) {
-                                        keyboardBuffer = stringToKeyboardBuffer(text);
-                                        cursorPosition = keyboardBuffer.length;
-                                        updateKeyboardInputDisplay();
-                                    }
-                                }
-                                ).catch(err => {
-                                    console.error('Failed to read clipboard contents: ', err);
-                                    loadFromArchCache();
-                                }
-                                );
-                            } else {
-                                loadFromArchCache();
-                            }
-                        }
-                        );
+                    async function pasteKeyboardContent(atCaret) {
+                        const buffer=keyboardBuffer;
+                        let text;
+                        try {text=await navigator.clipboard.readText();}
+                        catch {text=archClipboardCache;}
+                        if (!isKeyboardOpen || keyboardBuffer!==buffer) return;
+                        if (!text) {archInstance?.showTopPrompt('剪贴板为空',false,1800);return;}
+                        clearSelectedKeyboard();
+                        if (atCaret) insertKeyboardText(text,false,true);
+                        else replaceKeyboardSource(text);
+                        updateKeyboardInputDisplay();
                     }
+                    keyboardPasteBtn?.addEventListener('click',event=>{
+                        event.stopPropagation();pasteKeyboardContent(false);
+                    });
 
                     if (keyboardInsertImageBtn) {
                         const annoImageIcon = document.querySelector('#annotation-image-btn img');
@@ -39840,30 +41375,29 @@ let archInstance = null;
                     /* [11.08] 虚拟与实体键盘输入
                      * 统一虚拟按键、实体按键、光标移动和提交操作。
                      */
-                    function handleVirtualKeyPress(keyBtn) {
-                        const keyValue = keyBtn.dataset.key;
+                    function handleVirtualKeyPress(keyBtn,keyValue=keyBtn.dataset.key) {
+                        if (keyboardSelectAll) {
+                            if (keyValue === 'del') {clearSelectedKeyboard();updateKeyboardInputDisplay();return;}
+                            if (keyValue === '←' || keyValue === '→') setKeyboardSelectAll(false);
+                            else if (keyValue !== 'enter' && !keyValue.startsWith('shift')) clearSelectedKeyboard();
+                        }
                         if (keyValue.startsWith('prefix:')) {
                             const prefix = keyValue.slice(7);
                             const current = keyboardBufferToString();
                             const existing = current.startsWith('/-/') ? '/-/' : current.startsWith('//') ? '//' : '';
                             if (existing !== prefix) {
                                 const added = stringToKeyboardBuffer(prefix);
-                                keyboardBuffer.splice(0, existing.length, ...added);
+                                spliceKeyboard(0, existing.length, ...added);
                                 cursorPosition = Math.max(added.length, cursorPosition + added.length - existing.length);
                             }
                         } else if (keyValue === 'del') {
-                            if (cursorPosition > 0) {
-                                keyboardBuffer.splice(cursorPosition - 1, 1);
-                                cursorPosition--;
-                            }
+                            deleteKeyboardText();
                         } else if (keyValue === 'enter') {
                             closeKeyboard(true);
                         } else if (keyValue === '←') {
-                            if (cursorPosition > 0)
-                                cursorPosition--;
+                            moveKeyboardLeft();
                         } else if (keyValue === '→') {
-                            if (cursorPosition < keyboardBuffer.length)
-                                cursorPosition++;
+                            moveKeyboardRight();
                         } else if (keyValue === 'shift' && keyBtn.id === 'keyboard-shift-btn') {
                             isShiftActive = !isShiftActive;
                             updateShiftButtonVisual();
@@ -39883,26 +41417,21 @@ let archInstance = null;
                                 charToInsert = '*';
                             if (keyValue === '÷')
                                 charToInsert = '/';
-                            if (keyBtn.classList.contains('kbd-char') && currentKeyboardPage === 3) {
+                            if (keyBtn?.classList.contains('kbd-char') && currentKeyboardPage === 3) {
                                 const originalKeyForPage3 = keyBtn.getAttribute('data-original-key') || keyBtn.dataset.key;
                                 charToInsert = isShiftActive ? originalKeyForPage3.toUpperCase() : originalKeyForPage3.toLowerCase();
                             }
-                            if (keyBtn.classList.contains('kbd-char-page1') && currentKeyboardPage === 1) {
+                            if (keyBtn?.classList.contains('kbd-char-page1') && currentKeyboardPage === 1) {
                                 const originalKeyForPage1 = keyBtn.getAttribute('data-original-key') || keyBtn.dataset.key;
                                 if (originalKeyForPage1 === 'log(' && !isPage1ShiftActive && archInstance) {
                                     archInstance.showTopPrompt("log和lg均表示以10为底的对数", false, 2000);
                                 }
                             }
-                            const mathHint = mathKeyHints[keyValue];
-                            const geoHint = geoKeyHints[keyValue];
-                            if (mathHint) {
-                                archInstance?.showTopPrompt(mathHint, false, 2500);
-                            } else if (geoHint) {
-                                archInstance?.showTopPrompt(geoHint, false, 3000);
-                            }
+                            const mathHint = graphicalMode() && ['sum(','prod(','int('].includes(keyValue)
+                            ? '用 → 依次填写变量、下限、上限和表达式' : mathKeyHints[keyValue];
+                            if(mathHint)archInstance?.showTopPrompt(mathHint,false,2500);
 
-                            keyboardBuffer.splice(cursorPosition, 0, charToInsert);
-                            cursorPosition++;
+                            insertKeyboardText(charToInsert,true);
                         }
                         updateKeyboardInputDisplay();
                     }
@@ -39916,28 +41445,67 @@ let archInstance = null;
                     }
                     );
 
+                    // A standalone Alt can move focus from the page to the browser menu.
+                    function preventAltMenu(event) {
+                        if (event.key==='Alt' && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+                            !event.getModifierState('AltGraph')) event.preventDefault();
+                    }
+                    window.addEventListener('keydown',preventAltMenu,true);
+                    window.addEventListener('keyup',preventAltMenu,true);
+
                     document.addEventListener('keydown', (event) => {
                         if (!isKeyboardOpen)
                             return;
                         let handled = true;
                         const key = event.key;
-                        if (key === 'Backspace') {
-                            if (cursorPosition > 0) {
-                                keyboardBuffer.splice(cursorPosition - 1, 1);
-                                cursorPosition--;
+                        if ((key==='Enter' || key===' ') && event.target.closest?.('#keyboard-more-btn,#keyboard-copy-btn')) {
+                            if (event.target.closest('#keyboard-copy-btn')) {event.preventDefault();keyboardCopyBtn.click();}
+                            return;
+                        }
+                        // Esc closes the keyboard without entering anything (an open dialog handles its own Esc first).
+                        if (key === 'Escape') {
+                            if (document.querySelector('dialog[open]')) return;
+                            event.preventDefault();
+                            closeKeyboard(false);
+                            return;
+                        }
+                        if ((event.ctrlKey || event.metaKey) && !event.altKey && key.toLowerCase() === 'a') {
+                            event.preventDefault();
+                            setKeyboardSelectAll(true);
+                            return;
+                        }
+                        if (keyboardSelectAll) {
+                            if (key === 'Backspace' || key === 'Delete') {
+                                event.preventDefault();
+                                clearSelectedKeyboard();
+                                updateKeyboardInputDisplay();
+                                return;
                             }
+                            if (key.length === 1 && !event.ctrlKey && !event.metaKey) clearSelectedKeyboard();
+                            else if (/^(Arrow|Home$|End$)/.test(key)) setKeyboardSelectAll(false);
+                        }
+                        if (key === 'Backspace') {
+                            deleteKeyboardText();
+                        } else if (key === 'Delete') {
+                            handled=removeFactorial(true) || removeFencedOperand(true) || removeEmptyKeyboardTemplate(true);
                         } else if (key === 'Enter') {
                             keyboardInputStringForarch = keyboardBufferToString();
                             closeKeyboard(true);
                         } else if (key === 'ArrowLeft') {
-                            if (cursorPosition > 0)
-                                cursorPosition--;
+                            moveKeyboardLeft();
                         } else if (key === 'ArrowRight') {
-                            if (cursorPosition < keyboardBuffer.length)
-                                cursorPosition++;
-                        } else if (key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
-                            keyboardBuffer.splice(cursorPosition, 0, key);
-                            cursorPosition++;
+                            moveKeyboardRight();
+                        } else if (graphicalInput && (key === 'ArrowUp' || key === 'ArrowDown')) {
+                            const operand=formulaEditor.operandAt(formulaEditor.offset);
+                            if (key==='ArrowDown' && operand?.script && operand.grouped && operand.to===formulaEditor.offset) {
+                                moveKeyboardRight();
+                            } else {
+                                const stepped=key==='ArrowDown' ? formulaEditor.stepPower(formulaEditor.offset,1) :
+                                    formulaEditor.powerExit && formulaEditor.stepPower(formulaEditor.offset,-1);
+                                if (!stepped) setKeyboardOffset(formulaEditor.vertical(key==='ArrowUp'?-1:1));
+                            }
+                        } else if (key.length === 1 && !event.ctrlKey && !event.metaKey) {
+                            insertKeyboardText(key);
                         } else {
                             handled = false;
                         }
@@ -40070,7 +41638,7 @@ let archInstance = null;
                                 if (btnH)
                                     btnH.click();
                             } else if (code === 'KeyG' || key === 'g') {
-                                if (!archInstance.is3DMode) {
+                                {
                                     const btnG = document.getElementById('nav-btn-geometry');
                                     if (btnG)
                                         btnG.click();
@@ -40243,7 +41811,7 @@ let archInstance = null;
 
                     document.addEventListener('click', (e) => {
                         const isSidebarNav = e.target.closest('#sidebar-nav-buttons');
-                        const isKeyboardToggle = e.target.closest('#keyboard-toggle-container');
+                        const isKeyboardToggle = e.target.closest('#keyboard-toggle-container, #math-appearance');
                         const isEditEntryButton = e.target.closest('.edit-btn');
 
                         const isValueTrigger = e.target.closest('.parametric-range-value') || e.target.closest('.statistics-cell') || e.target.closest('.frame-current-value') || e.target.closest('.frame-total-value') || e.target.closest('.frame-fps-value') || e.target.closest('.display-frame-value') || e.target.closest('.slice-val-value') || e.target.closest('.point-label-text-value') || e.target.closest('#explicit-precision-value') || e.target.closest('#implicit-precision-value') || e.target.closest('#integral-precision-value') || e.target.closest('#preferred-color-value') || e.target.closest('#tmin-value') || e.target.closest('#tmax-value') || e.target.closest('.slider-min-value') || e.target.closest('.slider-max-value') || e.target.closest('.slider-step-value') || e.target.closest('.object-point-radius-value');
@@ -40253,7 +41821,7 @@ let archInstance = null;
                         }
 
                         const targetIsSidebarRelated = e.target.closest('#sidebar') || e.target.closest('#sidebar-background');
-                        const targetIsKeyboardRelated = keyboard.contains(e.target);
+                        const targetIsKeyboardRelated = keyboard.contains(e.target) || e.target.closest('#keyboard-catalog');
 
                         if (isKeyboardOpen && !targetIsKeyboardRelated) {
                             const isTapOnKeyboardInput = e.target === keyboardInputDisplay || keyboardInputDisplay.contains(e.target);
@@ -40268,6 +41836,7 @@ let archInstance = null;
                         newFileBtn.addEventListener('click', () => {
                             archInstance.createNewProject();
                             handleNavClick('plot');
+                            void archInstance.updateNewProjectName();
                         }
                         );
                     }
@@ -40319,8 +41888,8 @@ let archInstance = null;
                         );
                     }
 
-                    const undoBtn = document.getElementById('undo-btn-sidebar');
-                    const redoBtn = document.getElementById('redo-btn-sidebar');
+                    const undoBtn = document.getElementById('undo-btn');
+                    const redoBtn = document.getElementById('redo-btn');
 
                     if (undoBtn && archInstance) {
                         undoBtn.addEventListener('click', (e) => {
@@ -40339,66 +41908,21 @@ let archInstance = null;
                     }
 
                     updateKeyboardInputDisplay();
-                    updateInterfaceState();
-                    handleNavClick('about');
+                    handleNavClick('plot');
 
                     if (typeof initFloatingButtons === 'undefined') {
                         const initFloatingButtons = () => {
-                            for (const id of ['zoom-in-btn','zoom-out-btn']) {
-                                const button = document.getElementById(id);
-                                if (!button) continue;
-                                button.onclick = () => {
-                                    if (!archInstance) return;
-                                    archInstance.markNavInteraction();
-                                    const zoomIn = id === 'zoom-in-btn';
-                                    if (archInstance.is3DMode) {
-                                        archInstance.set3DZoomScale(zoomIn ? archInstance.scale3D/1.1 : archInstance.scale3D*1.1);
-                                        archInstance.request3DViewportUpdate(true);
-                                        archInstance.clearPlotData();
-                                        archInstance.requestDraw();
-                                    } else {
-                                        archInstance.stepZoom2D(zoomIn ? 1.1 : 1/1.1, zoomIn ? 1.5 : 1/1.5);
-                                    }
-                                };
-                            }
-                            const zoomCenterBtn = document.getElementById('zoom-center-btn');
-                            if (zoomCenterBtn) {
-                                zoomCenterBtn.onclick = () => {
-                                    if (archInstance) {
-                                        archInstance.resetAxisRatios();
-                                        if (archInstance.is3DMode) {
-                                            archInstance.camera3D = {
-                                                rho: 40,
-                                                theta: Math.PI / 4,
-                                                phi: Math.PI / 3
-                                            };
-                                            archInstance.center3D = {
-                                                x: 0,
-                                                y: 0,
-                                                z: 0
-                                            };
-                                            archInstance.offset3D = {
-                                                x: 0,
-                                                y: 0,
-                                                z: 0
-                                            };
-                                            archInstance.scale3D = 1.0;
-                                            archInstance.bounds3D = 8;
-                                            archInstance.recalculate3D();
-                                        } else {
-                                            archInstance.scale = 100;
-                                            archInstance.centerCanvas();
-                                        }
-                                        archInstance.clearPlotData();
-                                        archInstance.requestDraw();
-                                    }
-                                }
-                                ;
-                            }
-                            const fullscreenBtn = document.getElementById('fullscreen-btn');
-                            if (fullscreenBtn) {
-                                // 使用说明按钮（离线版 bdfzmode = -1 时隐藏并停用）
-                                fullscreenBtn.onclick = () => window.ArchAppTools?.activate();
+                            const dimensionBtn = document.getElementById('dimension-toggle-btn');
+                            if (dimensionBtn) {
+                                // 2D/3D 切换按钮：与右上角折叠菜单中的「切换2D/3D」相同
+                                const toggleDimension = () => document.getElementById('view-mode-toggle-circle')?.click();
+                                dimensionBtn.onclick = toggleDimension;
+                                dimensionBtn.addEventListener('keydown', event => {
+                                    if (event.key !== 'Enter' && event.key !== ' ') return;
+                                    event.preventDefault();
+                                    toggleDimension();
+                                });
+                                archInstance?.syncDimensionToggle();
                             }
 
                             const coordLockBtn = document.getElementById('coord-lock-btn');
@@ -40413,16 +41937,7 @@ let archInstance = null;
                             }
                             const varLockBtn = document.getElementById('var-lock-btn');
                             if (varLockBtn) {
-                                varLockBtn.onclick = () => {
-                                    if (archInstance?.is3DMode) {
-                                        archInstance.setZViewControlsOpen(!archInstance.zViewControlsOpen);
-                                        return;
-                                    }
-                                    const editToggle = document.getElementById('anno-split-left');
-                                    if (editToggle)
-                                        editToggle.click();
-                                }
-                                ;
+                                varLockBtn.onclick = () => archInstance.cycleOperationMode();
                             }
                         }
                         ;
@@ -40457,6 +41972,26 @@ let archInstance = null;
                     if (attachBtn)
                         chatInput.insertAdjacentElement('afterend', attachBtn);
                     const fileInput = document.getElementById('ai-chat-file-input');
+                    // App only (appmode 1): a camera button left of the attachment button. The capture input makes the Android
+                    // app open the system camera instead of the file or photo picker.
+                    let cameraBtn = null, cameraInput = null;
+                    if (attachBtn && fileInput) {
+                        cameraBtn = document.createElement('button');
+                        cameraBtn.type = 'button';
+                        cameraBtn.id = 'ai-chat-camera-btn';
+                        cameraBtn.title = '拍照';
+                        cameraBtn.setAttribute('aria-label', '拍照');
+                        cameraBtn.hidden = Number(window.appmode) !== 1;
+                        cameraBtn.innerHTML = '<img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cGF0aCBkPSJNOC4yIDYuNSA5LjYgNC40Yy4yLS4zLjUtLjQuOC0uNGgzLjJjLjMgMCAuNi4xLjguNGwxLjQgMi4xSDE5YTIuNSAyLjUgMCAwIDEgMi41IDIuNXY4LjVBMi41IDIuNSAwIDAgMSAxOSAyMEg1YTIuNSAyLjUgMCAwIDEtMi41LTIuNVY5QTIuNSAyLjUgMCAwIDEgNSA2LjVaIi8+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMy4xIiByPSIzLjYiLz48Y2lyY2xlIGN4PSIxNy45IiBjeT0iOS43IiByPSIxIiBmaWxsPSIjMDAwIiBzdHJva2U9Im5vbmUiLz48L3N2Zz4=" alt="" aria-hidden="true" style="width:18px;height:18px;">';
+                        attachBtn.before(cameraBtn);
+                        cameraInput = document.createElement('input');
+                        cameraInput.type = 'file';
+                        cameraInput.id = 'ai-chat-camera-input';
+                        cameraInput.accept = 'image/*';
+                        cameraInput.setAttribute('capture', 'environment');
+                        cameraInput.style.display = 'none';
+                        fileInput.after(cameraInput);
+                    }
                     const fileAttachmentAccept = fileInput?.accept;
                     const imagePreview = document.getElementById('ai-chat-image-preview');
                     const skill1Btn = document.getElementById('ai-chat-skill1-btn');
@@ -41251,6 +42786,13 @@ let archInstance = null;
                                 fileInput.accept = attachments ? fileAttachmentAccept : 'image/*,.png,.jpg,.jpeg,.heif,.heic';
                             }
                         }
+                        if (cameraBtn) {
+                            const app = Number(window.appmode) === 1;
+                            cameraBtn.hidden = !app;
+                            cameraBtn.closest('#ai-chat-input-area')?.classList.toggle('ai-chat-has-camera', app);
+                            cameraBtn.disabled = !aiCapabilities().images;
+                            cameraInput.disabled = cameraBtn.disabled;
+                        }
                         renderModelSelection();
                         if (isAgentRunning()) {
                             chatInput.placeholder = '补充要求，下次反馈生效';
@@ -41881,7 +43423,7 @@ let archInstance = null;
                         if (aiPreferences.autoAdd && freshResponse) {
                             const finishOperation = beginAiOperation();
                             try {
-                                archInstance.addEntry(parsed.source);
+                                archInstance.addEntry(parsed.source,{automaticInput:true});
                             } finally {
                                 finishOperation();
                             }
@@ -41892,7 +43434,7 @@ let archInstance = null;
                             btn.className = 'ai-add-arch-btn';
                             btn.textContent = '添加到Arch';
                             btn.addEventListener('click', () => {
-                                archInstance.addEntry(parsed.source);
+                                archInstance.addEntry(parsed.source,{automaticInput:true});
                                 archInstance.showTopPrompt('已添加到算式列表', false, 2000);
                             }
                             );
@@ -42667,6 +44209,18 @@ let archInstance = null;
                             setSkill(activeSkill === 'skill2' ? '' : 'skill2');
                         }
                         );
+                    }
+
+                    if (cameraBtn && cameraInput) {
+                        cameraBtn.addEventListener('click', () => {
+                            if (Number(window.appmode) === 1 && !cameraBtn.disabled)
+                                cameraInput.click();
+                        });
+                        cameraInput.addEventListener('change', () => {
+                            for (const f of cameraInput.files || [])
+                                handleFileSelect(f);
+                            cameraInput.value = '';
+                        });
                     }
 
                     if (attachBtn && fileInput) {

@@ -1,0 +1,37 @@
+#geometry-panel[data-spatial] { overflow-x:hidden; overflow-y:auto; overscroll-behavior-y:contain; touch-action:pan-y; overflow-anchor:none; }
+.sp-tools { flex:none; width:100%; box-sizing:border-box; color:var(--text-color-main,inherit); display:flex; flex-direction:column; gap:16px; padding:0; font:inherit; }
+.sp-tools * { box-sizing:border-box; }
+.sp-chosen,.sp-tool-title {display:flex; gap:8px; align-items:center; flex-wrap:wrap;}
+.sp-tools button:not(.geo-btn),.sp-tools input {font:inherit;color:inherit;min-width:0;}
+/* The 3D tool cards are buttons; take the 2D cards' (div) inherited typeface and size instead of the button defaults. */
+.sp-tools .geo-btn {font-family:inherit;font-size:inherit;line-height:inherit;letter-spacing:inherit;}
+/* The tool card under the active tool (.sp-form) is styled by geometry-guide.css (.agc-card). */
+.sp-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:8px 7px;}
+.sp-field {display:grid;gap:3px;min-width:0;}
+.sp-field-wide {grid-column:1/-1;}
+.sp-error {margin:0;font-size:12.5px;line-height:1.45;color:var(--error-color,#c4471b);}.sp-error:empty {display:none;}
+.sp-legacy-list {display:flex;flex-wrap:wrap;align-content:flex-start;gap:4px;overflow:auto;max-height:120px;width:100%;}
+#keyboard-catalog-seg .cloud-seg-opt {flex:1;}
+body[data-ui-mode=geometry]:has(#geometry-panel[data-spatial]) #canvas-container {touch-action:none;}
+@media(max-width:700px) and (orientation:portrait){
+/* Same 10px (background) / 15px (sidebar) gap above the page bottom as the other portrait panels. */
+body[data-ui-mode=geometry]:has(#geometry-panel[data-spatial]) #sidebar-background.fullscreen {top:auto!important;bottom:10px!important;height:44dvh!important;max-height:44dvh!important;}
+body[data-ui-mode=geometry]:has(#geometry-panel[data-spatial]) #sidebar.fullscreen {top:auto!important;bottom:15px!important;height:calc(44dvh - 5px)!important;max-height:calc(44dvh - 5px)!important;}
+#geometry-panel[data-spatial] {max-height:calc(44dvh - 53px);}
+}
+.sp-parameters[open] .sp-fields {margin:8px 0 10px;}
+body.portrait-mode:is([data-ui-mode="plot"],[data-ui-mode="geometry"]) #status-pill.coordinate-mode-3d.show:not(.z-height-open):not(.axis-panel-animating) {display:flex!important;bottom:var(--spatial-pill-bottom,20px);}
+.circle-fill-control {font-size:.9em;color:var(--text-color-subtle);}
+.point-coordinates-row {display:flex;align-items:center;justify-content:space-between;margin-top:5px;font-size:.9em;color:var(--text-color-subtle);}
+/* 3D equations and defining data wrap instead of being cut off. */
+.geometry-details.spatial-details {white-space:normal;overflow-wrap:break-word;}
+/* Point on an object: the parameter slider and its playback settings, divided from the label options. */
+.entry-expandable-content .object-point-section {margin-top:10px;padding-top:6px;border-top:1px solid var(--controls-border-color);}
+.entry-expandable-content .object-point-section .variable-slider-wrapper {padding:5px 0 8px;}
+.entry-item.expanded .entry-expandable-content:has(.object-point-section) {max-height:800px;}
+/* The name of the hovered function, equation, inequality, parametric curve or point list beside the pointer. */
+#plot-hover-hint {position:fixed;left:0;top:0;z-index:40;pointer-events:none;padding:4px 9px;border-radius:8px;
+    background:var(--overlay-bg-color);color:var(--overlay-text-color);font:600 13px/1.4 'HarmonyOS_SC',system-ui,sans-serif;
+    white-space:pre;font-variant-numeric:tabular-nums;box-shadow:0 1px 4px rgba(0,0,0,.18);opacity:0;transition:opacity .12s;}
+#plot-hover-hint.show {opacity:1;}
+#plot-hover-hint {font-weight:500;}

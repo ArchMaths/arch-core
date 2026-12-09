@@ -351,7 +351,7 @@
                             return this.checkedMutation( () => {
                                 const expression = this.validateExpression(a.expression)
                                   , before = new Set(e.entries);
-                                e.addEntry(expression, {conflictAction:'overwrite'});
+                                e.addEntry(expression, {conflictAction:'overwrite',automaticInput:true});
                                 const created = e.entries.filter(entry => !before.has(entry));
                                 if (!created.length)
                                     fail('未创建新对象，请检查语法与重名情况');
@@ -360,7 +360,7 @@
                                 if (created.some(entry => entry.compilationError))
                                     fail(created.map(entry => entry.compilationError).filter(Boolean).join('；'));
                                 if (a.style !== undefined)
-                                    created.forEach(entry => this.style(entry, a.style));
+                                    created.filter(entry=>!entry.autoSpatialPlane).forEach(entry => this.style(entry, a.style));
                                 return created.map(entry => this.describe(entry));
                             }
                             );

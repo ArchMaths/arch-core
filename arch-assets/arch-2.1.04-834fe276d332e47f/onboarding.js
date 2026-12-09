@@ -16,7 +16,6 @@
     const chatTargets = () => '#arch-tour-ai-input, #arch-tour-ai-send' + (portrait() ? '' : ', #ai-chat-close-btn');
     const canvas = '#plot-canvas';
     const red = '#anno-swatches-grid [data-anno-swatch-idx="0"]';
-    const performanceTab = '#settings-nav-control [data-value="performance"]';
     const currentSettingsTab = () => $('#settings-nav-control .ssc-item.active')?.dataset.value;
     const precisionSlider = () => engine().explicitPrecisionSlider;
     const explicitPrecision = () => precisionSlider().options.value;
@@ -24,15 +23,77 @@
     const curveExpression = `x+${curveOffset}`;
     const surfaceExpression = 'z=sin(xy)+2';
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const completionKey = 'arch_onboarding_complete';
+
+    function hasCompletionCookie() {
+        return document.cookie.split(';').some(value => value.trim() === completionKey + '=1');
+    }
+
+    function readCompletion() {
+        try {
+            if (hasCompletionCookie()) return true;
+        } catch (_) {}
+        try { return localStorage.getItem(completionKey) === '1'; } catch (_) { return false; }
+    }
     const mockReply = '好问题，让我思考一会儿。新手引导结束后我就会告诉你啦。';
     const section = {
         nav: '认识界面', plot: '二维绘图', view: '画布与坐标轴', three: '三维绘图',
-        geo: '几何构造', pen: '画布批注', file: '保存练习', help: 'AI 与使用说明'
+        geo: '几何构造', pen: '画布批注', file: '保存练习', help: 'Arch Intelligence'
     };
 
     let session = null;
     let frame = 0;
+    let invite, inviteReady = false, completed = readCompletion();
     let overlay, card, title, description, progress, back, next, spotlight, spotlightContext, touchDots;
+    let navigationLabels;
+
+    function updateInvite() {
+        if (invite)
+            invite.hidden = !inviteReady || completed || Boolean(session) || Boolean($('#arch-app-guide, #arch-update-dialog'));
+    }
+
+    function rememberCompletion() {
+        completed = true;
+        updateInvite();
+        try {
+            const secure = location.protocol === 'https:' ? '; Secure' : '';
+            document.cookie = completionKey + '=1; Max-Age=34560000; Path=/; SameSite=Lax' + secure;
+            if (hasCompletionCookie()) return;
+        } catch (_) {}
+        // File URLs and other environments without cookies still remember the user's choice.
+        try { localStorage.setItem(completionKey, '1'); } catch (_) {}
+    }
+
+    function mountInvite() {
+        if (completed) return;
+        invite = document.createElement('div');
+        invite.id = 'arch-tour-invite';
+        invite.hidden = true;
+        invite.innerHTML = '<button type="button" class="arch-tour-invite-close" aria-label="关闭新手引导提示">×</button>' +
+            '<button type="button" class="arch-tour-invite-start"><span>进入新手引导</span><span aria-hidden="true">→</span></button>';
+        const [close, open] = invite.querySelectorAll('button');
+        close.addEventListener('click', () => {
+            rememberCompletion();
+            updateDialogs.disconnect();
+        });
+        open.addEventListener('click', start);
+        document.body.append(invite);
+        const updateDialogs = new MutationObserver(records => {
+            if (completed) {
+                updateDialogs.disconnect();
+                return;
+            }
+            if (records.some(record => [...record.addedNodes, ...record.removedNodes]
+                .some(node => node.nodeType === 1 && node.matches('#arch-app-guide, #arch-update-dialog')))) updateInvite();
+        });
+        updateDialogs.observe(document.body, {childList: true});
+        const ready = () => requestAnimationFrame(() => {
+            inviteReady = Boolean(engine());
+            updateInvite();
+        });
+        if (window.archStartupFinished) ready();
+        else window.addEventListener('arch-startup-finished', ready, {once: true});
+    }
 
     const expression = entry => (entry.originalExpr || entry.originalExpression || entry.expr || '').replace(/\s/g, '');
     const curve = () => engine().entries.find(entry => expression(entry).replace(/^y=/, '') === curveExpression);
@@ -165,19 +226,24 @@
         action(id, group, `切换到键盘第 ${to} 页`, text, page(to), () => $(page(to)).classList.contains('active'),
             {keys: [value, from], skip: () => setKeyboard(value, to)});
     const typeKey = (id, group, number, value, initial, result, text) =>
-        action(id, group, `输入 ${value}`, text, key(number, value), () => $('#keyboard-input-display').textContent === result,
+        action(id, group, `输入 ${value}`, text, key(number, value), () => $('#keyboard-input-display').dataset.beforeCursor === result,
             {keys: [initial, number], skip: () => setKeyboard(result, number)});
     const submit = (id, group, expression, done, add) =>
         action(id, group, '提交表达式', '点击回车键，绘制图像。', key(1, 'enter'), done,
             {keys: [expression, 1], skip: () => { window.closeKeyboard(false); add(); }});
+    // The folded menu leaves out the 2D/3D switch while the coordinate pill at the bottom right shows it; the tour
+    // then points at the pill and skips opening the menu.
+    const pillDimension = () => visible($('#dimension-toggle-btn'));
     const openMenu = (id, group, text) =>
         action(id, group, '展开折叠菜单', text, menu, menuOpen,
-            {skip: () => engine().setTopRightMenuOpen(true)});
+            {only: () => !pillDimension(), skip: () => engine().setTopRightMenuOpen(true)});
     const dimension = (id, enabled) =>
         action(id, 'three', enabled ? '进入三维视图' : '回到二维视图',
-            enabled ? '点击「三维视图」，进入 3D 绘图。' : '点击「二维视图」，回到 2D 绘图。',
-            menuItem('view-mode-toggle-circle'), () => engine().is3DMode === enabled,
-            {menu: true, skip: () => { engine().setTopRightMenuOpen(false); setDimension(enabled); }});
+            () => pillDimension()
+                ? (enabled ? '点击右下角的「3D」，进入 3D 绘图。' : '点击右下角的「2D」，回到 2D 绘图。')
+                : (enabled ? '点击「三维视图」，进入 3D 绘图。' : '点击「二维视图」，回到 2D 绘图。'),
+            () => pillDimension() ? '#dimension-toggle-btn' : menuItem('view-mode-toggle-circle'), () => engine().is3DMode === enabled,
+            {menu: () => !pillDimension(), skip: () => { engine().setTopRightMenuOpen(false); setDimension(enabled); }});
 
     const navText = () => [
         '绘图 · 输入表达式并绘制图像',
@@ -191,14 +257,10 @@
     ].join('\n');
 
     const steps = [
-        note('landscape-tip', 'nav', '横屏使用效果更佳',
-            '当前屏幕高度超过 900 px。旋转设备可获得更宽的绘图区，也可以继续竖屏练习。',
-            {only: () => portrait() && window.innerHeight > 900}),
-        action('home', 'nav', '打开 Home 菜单', '点击 Home，查看各个工作区和侧栏按钮。',
-            home, navOpen, {only: portrait, skip: () => setHome(true)}),
-        note('navigation', 'nav', '侧栏按钮的用途', navText,
-            {highlight: () => portrait() ? `${nav} [id^="nav-btn-"], #portrait-collapse-btn` : `${nav} [id^="nav-btn-"]`,
-                home: true}),
+        note('navigation', 'nav', '侧栏按钮的用途',
+            () => portrait() && !navOpen() ? '点击 Home 打开菜单，查看八个侧栏按钮的名称。' : navText(),
+            {target: () => portrait() ? home : null,
+                highlight: () => portrait() && !navOpen() ? home : `${nav} [id^="nav-btn-"], #portrait-collapse-btn`}),
         workspace('plot', 'plot', 'plot', '绘图'),
         keyboardOpen('keyboard-2d', 'plot', '点击「输入表达式」，打开数学键盘。'),
         typeKey('curve-x', 'plot', 1, 'x', '', 'x', '点击 x 键。'),
@@ -238,13 +300,10 @@
         typeKey('surface-two', 'three', 1, '2', 'z=sin(xy)+', surfaceExpression, '点击数字键 2。'),
         submit('draw-surface', 'three', surfaceExpression, surface, addSurface),
         workspace('surface-settings', 'three', 'settings', '设置', '曲面已绘制。点击「设置」，调整曲面的采样精度。'),
-        action('surface-performance', 'three', '打开性能设置', '点击设置顶部的「性能」。',
-            performanceTab, () => currentSettingsTab() === 'performance',
-            {mode: 'settings', settingsTab: 'appearance', skip: () => setSettingsTab('performance')}),
         action('surface-precision', 'three', '提高显函数精度',
-            '向右拖动「显函数、参数曲线精度」滑块，提高曲面的采样精度。',
+            '在「常用 → 性能」中向右拖动「显函数、参数曲线精度」滑杆，提高曲面的采样精度。',
             '#explicit-precision-slider-container', before => !precisionSlider().isDragging && explicitPrecision() > before,
-            {mode: 'settings', settingsTab: 'performance', read: explicitPrecision, slider: precisionSlider,
+            {mode: 'settings', settingsTab: 'common', read: explicitPrecision, slider: precisionSlider,
                 skip: () => {
                     const slider = precisionSlider();
                     slider.setValue(Math.min(slider.options.max, Math.max(explicitPrecision(), session.baseline + 2)), true);
@@ -307,10 +366,10 @@
                 const hit = engine().findAnnotationAt(coords);
                 return hit.index === engine().selectedAnnotationIndex && Boolean(hit.handle);
             }}),
-        action('disable-edit', 'pen', '关闭批注编辑',
-            '点击右下角的「禁止批注编辑」。',
-            '#var-lock-btn', () => !engine().canEditAnnotations(),
-            {only: () => !portrait(), mode: 'geometry', selected: true, skip: disableAnnotationEditing}),
+        action('disable-edit', 'pen', '切换操作模式',
+            () => `点击${portrait() ? '右上角' : '右下角'}的操作模式按钮，切换到「移动+选择（函数与几何）」。此时批注不能再被选中。`,
+            () => document.getElementById('top-right-mode-btn')?.hidden === false ? '#top-right-mode-btn' : '#var-lock-btn', () => !engine().canEditAnnotations(),
+            {mode: 'geometry', selected: true, skip: disableAnnotationEditing}),
         gesture('pan-over-stroke', 'pen', '从批注位置移动画布', '从红色笔迹所在的位置开始拖动。批注跟随画布一起移动。',
             xy, changed(xy, 12), {mode: 'geometry', region: 'stroke', hit: strokeHit}),
         workspace('file', 'file', 'file', '文件'),
@@ -321,12 +380,9 @@
             '#ai-chat-btn', isChatOpen, {mode: 'plot', skip: openChat}),
         action('ai-try', 'help', '试用 AI 对话',
             () => portrait() ? '可以输入一个问题试试。练习消息仅在本机处理，准备好后点击「完成引导」。' :
-                '可以输入一个问题试试。练习消息仅在本机处理，体验后点击 AI 侧栏右上角的关闭按钮。',
-            chatTargets, () => !isChatOpen(), {chat: true, finish: portrait, skip: closeChat,
-                highlight: () => chatTargets() + ', .arch-tour-chat-messages .bot:last-child'}),
-        action('manual', 'help', '打开使用说明', '点击「使用说明」图标。以后可从说明顶部重新启动新手引导。',
-            '#fullscreen-btn', () => $('#arch-guide-panel')?.getAttribute('aria-hidden') === 'false',
-            {only: () => !portrait(), mode: 'plot', after: () => stop(true)})
+                '可以输入一个问题试试。练习消息仅在本机处理，体验后点击 AI 侧栏右上角的关闭按钮或「完成引导」。',
+            chatTargets, () => !isChatOpen(), {chat: true, finish: true, skip: closeChat,
+                highlight: () => chatTargets() + ', .arch-tour-chat-messages .bot:last-child'})
     ];
 
     function pickPointForLine() {
@@ -336,7 +392,7 @@
     }
 
     function disableAnnotationEditing() {
-        if (engine().canEditAnnotations()) click('#anno-split-left');
+        if (engine().canEditAnnotations()) engine().setOperationMode('geometry', '2d');
     }
 
     function annotationTarget(id) {
@@ -356,7 +412,7 @@
 
     function prepare(step) {
         const app = engine();
-        app.setTopRightMenuOpen(step.menu === true);
+        app.setTopRightMenuOpen(resolve(step.menu) === true);
         app.setZViewControlsOpen(step.axisPanel === true);
         window.closeKeyboard(false);
         app.cancelGeometryInteraction(true);
@@ -369,7 +425,7 @@
         if (step.tool) app.handleGeometryButtonClick(step.tool);
         if (step.firstPoint) pickPointForLine();
         if (step.selected) {
-            if (!app.canEditAnnotations()) click('#anno-split-left');
+            if (!app.canEditAnnotations()) app.setOperationMode('all', '2d');
             selectStroke();
         }
         if (step.id === 'axis-stretch' && app.axesLocked) app.setAxesLocked(false);
@@ -396,7 +452,7 @@
         if (restoreUI) prepare(step);
         if (step.settingsTab) {
             setSettingsTab(step.settingsTab);
-            $(step.target)?.scrollIntoView({block: 'nearest'});
+            $(step.target)?.scrollIntoView({block: 'center'});
         }
         if (step.id === 'draw-surface') precisionSlider().setValue(2, true);
         if (step.region === 'axis') {
@@ -428,7 +484,6 @@
             disableAnnotationEditing();
             centerStrokeIfNeeded();
         }
-        if (step.id === 'navigation') setHome(true);
         if (previous?.id === 'ai-try' && step.id !== 'ai-try') closeChat();
         session.baseline = step.read?.();
         session.checkpoints.set(step.id, {scene: snapshot(), mode: engine().currentUIMode});
@@ -443,7 +498,11 @@
         step.after?.();
         if (!session) return;
         const pages = route();
-        enter(pages[pages.indexOf(step) + 1]);
+        const index = pages.indexOf(step);
+        if (index === pages.length - 1) {
+            rememberCompletion();
+            stop();
+        } else enter(pages[index + 1]);
     }
 
     function backward() {
@@ -453,7 +512,7 @@
         const checkpoint = session.checkpoints.get(previous.id);
         if (checkpoint) {
             if (engine().currentUIMode === 'annotation') engine().exitAnnotationMode();
-            engine().importStateObject(JSON.parse(checkpoint.scene.state), {keepWebGLMesh: true});
+            engine().applySnapshot(checkpoint.scene.state);
             setColor(checkpoint.scene.color);
             setNav(checkpoint.mode === 'annotation' ? 'geometry' : checkpoint.mode);
         }
@@ -466,15 +525,17 @@
         const trigger = document.activeElement;
         const backup = {
             scene: snapshot(), mode: app.currentUIMode, undo: app.undoStack, redo: app.redoStack,
-            mesh: app.webglMeshArchive, hidden: document.body.classList.contains('sidebar-hidden'),
+            mesh: app.webglMeshArchive, cloudArchiveSerial: app.cloudArchiveSerial,
+            hidden: document.body.classList.contains('sidebar-hidden'),
             pen: {...pen(), color: {...pen().color}}, colorMode: app.globalColorMode, stylus: app.stylusModeEnabled,
-            coordinateControls: app.showCoordinateControls, settingsTab: currentSettingsTab(), trigger
+            settingsTab: currentSettingsTab(), trigger
         };
         window.ArchAppTools?.close(false);
         const realChat = $('#ai-chat-panel');
         if (realChat.style.display === 'flex' && !realChat.classList.contains('chat-hidden')) click('#ai-chat-close-btn');
         mount();
         session = {backup, checkpoints: new Map(), events: new AbortController()};
+        updateInvite();
         try {
             window.closeKeyboard(false);
             if (app.currentUIMode === 'annotation') app.exitAnnotationMode();
@@ -487,7 +548,6 @@
             app.fileNameDisplay.textContent = app.filename;
             app.globalColorMode = 'palette';
             app.stylusModeEnabled = false;
-            app.showCoordinateControls = true;
             click('#reset-view-btn');
             document.body.classList.add('arch-tour-active');
             overlay.hidden = false;
@@ -501,7 +561,7 @@
         }
     }
 
-    function stop(keepManual = false) {
+    function stop() {
         if (!session) return;
         const {backup, events} = session;
         closeChat();
@@ -515,10 +575,10 @@
         if (engine().currentUIMode === 'annotation') engine().exitAnnotationMode();
         engine().cancelGeometryInteraction(true);
         engine().webglMeshArchive = backup.mesh;
+        engine().cloudArchiveSerial = backup.cloudArchiveSerial;
         engine().globalColorMode = backup.colorMode;
         engine().stylusModeEnabled = backup.stylus;
-        engine().showCoordinateControls = backup.coordinateControls;
-        engine().importStateObject(JSON.parse(backup.scene.state), {keepWebGLMesh: true});
+        engine().applySnapshot(backup.scene.state);
         Object.assign(pen(), backup.pen);
         engine().updateAnnotationEditMenu();
         engine().undoStack = backup.undo;
@@ -528,7 +588,8 @@
         setSettingsTab(backup.settingsTab);
         if (backup.mode === 'annotation') engine().enterAnnotationMode();
         if (backup.hidden) click('#nav-btn-collapse');
-        if (!keepManual && visible(backup.trigger)) backup.trigger.focus({preventScroll: true});
+        updateInvite();
+        if (visible(backup.trigger)) backup.trigger.focus({preventScroll: true});
         $(ai).querySelector('.arch-tour-chat-messages').replaceChildren();
         $('#arch-tour-ai-input').value = '';
     }
@@ -736,7 +797,29 @@
         if (card.style.transform !== transform) card.style.transform = transform;
     }
 
-    function drawSpotlight(rects) {
+    function showNavigationLabels(step) {
+        const show = step.id === 'navigation' && (!portrait() || navOpen());
+        const layer = $('#arch-tour-nav-labels');
+        if (layer.hidden === show) layer.hidden = !show;
+        if (!show) return [];
+        const bounds = [];
+        for (const [button, label] of navigationLabels) {
+            const rect = button.getBoundingClientRect();
+            const isVisible = visible(button) && rect.left >= 0 && rect.right <= innerWidth &&
+                rect.top >= 0 && rect.bottom <= innerHeight;
+            if (label.hidden === isVisible) label.hidden = !isVisible;
+            if (!isVisible) continue;
+            const onLeft = (rect.left + rect.right) / 2 > innerWidth / 2;
+            const x = Math.round(onLeft ? rect.left - 8 : rect.right + 8);
+            const y = Math.round((rect.top + rect.bottom) / 2);
+            const transform = `translate(${x}px, ${y}px) translate(${onLeft ? -100 : 0}%, -50%)`;
+            if (label.style.transform !== transform) label.style.transform = transform;
+            bounds.push(label.getBoundingClientRect());
+        }
+        return bounds;
+    }
+
+    function drawSpotlight(rects, labels) {
         const width = overlay.clientWidth;
         const height = overlay.clientHeight;
         const density = Math.min(window.devicePixelRatio || 1, 2);
@@ -746,7 +829,7 @@
         const padded = rects.map(rect => margin(rect, 3));
         const cutouts = padded.map(toBox);
         const controls = session.step.gesture && cutouts.length ?
-            [...document.querySelectorAll('#zoom-pill.show, #status-pill.show, #annotation-menu.open, #annotation-split-btn, #top-right-menu-toggle')]
+            [...document.querySelectorAll('#status-pill.show, #annotation-menu.open, #annotation-split-btn, #top-right-menu-toggle')]
                 .filter(visible).map(element => toBox(element.getBoundingClientRect())) : [];
         const layout = JSON.stringify([width, height, density, cutouts, controls]);
         if (session.spotlight !== layout) {
@@ -786,7 +869,7 @@
             ctx.lineWidth = 2;
             ctx.stroke();
         }
-        placeCard(padded);
+        placeCard([...padded, ...labels]);
     }
 
     const resolve = value => typeof value === 'function' ? value() : value;
@@ -803,10 +886,11 @@
         const text = step.openingKeyboard || step.keys ? `目标解析式 ${formula}\n${instruction}` : instruction;
         if (description.textContent !== text) description.textContent = text;
         if (back.disabled !== (number <= 0)) back.disabled = number <= 0;
-        const nextLabel = resolve(step.finish) ? '完成引导' : step.done || step.target ? '跳过此步' : '下一步';
+        const nextLabel = resolve(step.finish) ? '完成引导' :
+            (step.id !== 'navigation' && (step.done || step.target)) ? '跳过此步' : '下一步';
         if (next.textContent !== nextLabel) next.textContent = nextLabel;
         const rects = highlights(step);
-        drawSpotlight(rects);
+        drawSpotlight(rects, showNavigationLabels(step));
         session.demoMotion = step.demo ? gestureMotion(step.demo, canvasArea(), rects[0]) : null;
     }
 
@@ -964,6 +1048,7 @@
             <div id="arch-tour-gesture" aria-hidden="true">
                 <span hidden></span><span hidden></span>
             </div>
+            <div id="arch-tour-nav-labels" aria-hidden="true" hidden></div>
             <section id="arch-tour-card" class="cloud-upload-modal" aria-labelledby="arch-tour-title" tabindex="-1">
                 <span id="arch-tour-progress"></span>
                 <button type="button" id="arch-tour-exit" class="cloud-upload-close" aria-label="退出新手引导" title="退出新手引导">×</button>
@@ -976,6 +1061,14 @@
                 </div>
             </section>`;
         document.body.append(overlay);
+        const labelLayer = $('#arch-tour-nav-labels');
+        const buttons = [...$(nav).querySelectorAll('.sidebar-nav-btn'), $('#portrait-collapse-btn')];
+        navigationLabels = buttons.map(button => {
+            const label = document.createElement('span');
+            label.textContent = button.title;
+            labelLayer.append(label);
+            return [button, label];
+        });
         card = $('#arch-tour-card');
         title = $('#arch-tour-title');
         description = $('#arch-tour-text');
@@ -1073,4 +1166,5 @@
             return !session || (session.menuPointer?.released && session.menuPointer.item === item);
         }
     };
+    mountInvite();
 })();

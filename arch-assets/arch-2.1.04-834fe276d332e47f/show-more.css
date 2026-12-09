@@ -1,0 +1,41 @@
+/* 显示更多 / 显示更少 (show-more.js): the text switch at the end of the geometry tool list and the settings list. */
+.arch-show-more {
+    display: block;
+    flex: none;
+    align-self: center;
+    margin: 4px auto 0;
+    padding: 8px 16px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-color-accent, #1f6feb);
+    font: inherit;
+    font-size: 14px;
+    font-weight: bold;
+    cursor: pointer;
+}
+.arch-show-more:hover {
+    background: rgba(128, 128, 128, .12);
+}
+.arch-show-more:focus-visible {
+    outline: 2px solid var(--text-color-accent, #1f6feb);
+    outline-offset: 2px;
+}
+/* Override the settings page's generic button style; the space below lets the switch scroll clear of the
+   panel's bottom fade. */
+#settings-panel .settings-from-core-wrapper button.arch-show-more {
+    display: block;
+    height: auto;
+    margin: 8px auto 64px;
+    padding: 8px 16px;
+    background: transparent;
+    color: var(--text-color-accent, #1f6feb);
+    font-size: 14px;
+}
+#settings-panel .settings-from-core-wrapper button.arch-show-more:hover {
+    background: rgba(128, 128, 128, .12);
+    filter: none;
+}
+#settings-panel.settings-show-less [data-settings-more] {
+    display: none !important;
+}

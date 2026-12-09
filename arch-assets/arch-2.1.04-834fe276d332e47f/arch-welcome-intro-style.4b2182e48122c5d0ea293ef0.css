@@ -1,5 +1,10 @@
 /* Arch Dev Tools 源码注释 · Arch 2.0.10 本地模块，资源路径 /assets/1efa58bbbb7c3af2/arch-welcome-intro-style.4b2182e48122c5d0ea293ef0.css。 · SHA-256 4b2182e48122c5d0ea293ef07980473b9568b3c66a3e7ca1aacece398dd74c3e */
 
+#arch-app-guide, #arch-app-guide * {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
 .arch-app-guide-overlay.arch-welcome-mode .arch-app-guide-sheet { padding: 0; }
 .arch-welcome {
     flex: 1;
@@ -27,7 +32,10 @@
 }
 .arch-app-guide-sheet .arch-welcome h2 { margin: 0; font-size: clamp(23px, 3vw, 32px); }
 #arch-app-guide:not(.arch-welcome-mode) .arch-app-guide-sheet { height: auto; overflow-y: auto; }
-#arch-app-guide .arch-app-guide-sheet:focus, #arch-app-guide-title:focus { outline: none; }
+#arch-app-guide .arch-app-guide-actions button:focus-visible {
+    text-decoration: underline;
+    text-underline-offset: .18em;
+}
 
 @media (prefers-reduced-motion: no-preference) {
     .arch-welcome-edge.is-active::before { animation: arch-ai-halo-flow 3.6s linear 1; }

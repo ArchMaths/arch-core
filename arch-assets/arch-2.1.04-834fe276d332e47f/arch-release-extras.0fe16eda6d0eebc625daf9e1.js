@@ -73,7 +73,7 @@ function initializeArchDeveloperMetrics(engine) {
         const asyncStatus=info.asyncActive?'开启':this.asyncDrawingEnabled?'已开启，等待初始化':'关闭';
         const lowPrecision=this.lowPrecisionBufferEnabled?'开启':'关闭';
         const lines=[
-            `Arch 2.0.13 · ${String(this.appVersion).padStart(5,'0')}`,
+            `Arch 2.1.04 · ${String(this.appVersion).padStart(5,'0')}`,
             `对象数：${this.entries.filter(e=>e.type!=='text').length}　上次编译：${format(times.compile)}　计算：${format(times.calculate)}`,
             `窗口：${window.innerWidth} × ${window.innerHeight} CSS px · DPR ${number(info.dpr)}`,
             `窗口像素：${Math.round(window.innerWidth*info.dpr)} × ${Math.round(window.innerHeight*info.dpr)} px`,

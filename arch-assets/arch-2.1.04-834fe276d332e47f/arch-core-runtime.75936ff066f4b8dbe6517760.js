@@ -1,3 +1,4 @@
+/* Arch Dev Tools 源码注释 · WASM 加速。管理内存与批量采样，通过快路径一致性验证后计算曲线、曲面和网格。 · SHA-256 75936ff066f4b8dbe6517760588eafe171f4ab16122e5ec6d5b1e3caeb1dc061 */
 
 
                 /* [06.01] 核心加载与内存视图
@@ -246,6 +247,7 @@
                         return Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
                     }
 
+                    /* 开发索引 verifyProgram · 用参考采样对照引擎原始求值，确认 WASM 编译结果可用于绘制。 */
                     function verifyProgram(engine, fn, rec) {
                         const argc = rec.argNames.length;
                         const lanes = [];
@@ -279,6 +281,7 @@
                         return true;
                     }
 
+                    /* 开发索引 programFor · 选择合适的 WASM 数学快路径。 */
                     function programFor(engine, fn) {
                         if (!state.ready || typeof fn !== 'function')
                             return null;
@@ -602,8 +605,9 @@
                             const vbo = gl.createBuffer();
                             gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
                             gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
+                            const pickVertices=vbo.data || verts.slice();
                             engine.cache3D.lines.set(index, {
-                                centers: !useThickLines && !vbo.data ? verts.slice() : null,
+                                pickVertices,pickStride:useThickLines?7:3,centers:!useThickLines?pickVertices:null,
                                 vbo,
                                 count,
                                 color: entry.color,
@@ -653,8 +657,9 @@
                             gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
                             gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
                             const stride = useThickLines ? 7 : 3;
+                            const pickVertices=vbo.data || verts.slice();
                             engine.cache3D.lines.set(index, {
-                                centers: !useThickLines && !vbo.data ? verts.slice() : null,
+                                pickVertices,pickStride:useThickLines?7:3,centers:!useThickLines?pickVertices:null,
                                 vbo,
                                 count: lineLen / stride,
                                 color: entry.color,
@@ -674,6 +679,8 @@
                             gl.bindBuffer(gl.ARRAY_BUFFER, nbo);
                             gl.bufferData(gl.ARRAY_BUFFER, norms, gl.STATIC_DRAW);
                             engine.cache3D.meshes.set(index, {
+                                pickVertices:vbo.data||verts.slice(),
+                                pickNormals:nbo.data||norms.slice(),
                                 vbo,
                                 nbo,
                                 count: fillLen / 3,
@@ -741,8 +748,9 @@
                             const vbo = gl.createBuffer();
                             gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
                             gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
+                            const pickVertices=vbo.data || verts.slice();
                             engine.cache3D.lines.set(index, {
-                                centers: !useThickLines && !vbo.data ? verts.slice() : null,
+                                pickVertices,pickStride:useThickLines?7:3,centers:!useThickLines?pickVertices:null,
                                 vbo,
                                 count,
                                 color: entry.color,
@@ -803,6 +811,7 @@
                         }
                     }
 
+                    /* 开发索引 implicitBlock · 按数学坐标计算二维分块区域，同时将采样结果按绘图要求组织。 */
                     function implicitBlock(engine, cellCenterXMath, cellCenterYMath, unitStep) {
                         if (!ArchCore.active)
                             return false;
@@ -996,6 +1005,8 @@
                         gl.bindBuffer(gl.ARRAY_BUFFER, nbo);
                         gl.bufferData(gl.ARRAY_BUFFER, normsView, gl.STATIC_DRAW);
                         engine.cache3D.meshes.set(index, {
+                            pickVertices:vbo.data||vertsView.slice(),
+                            pickNormals:nbo.data||normsView.slice(),
                             vbo,
                             nbo,
                             count: vlen / 3,
@@ -1083,6 +1094,8 @@
                         gl.bindBuffer(gl.ARRAY_BUFFER, nbo);
                         gl.bufferData(gl.ARRAY_BUFFER, normsView, gl.STATIC_DRAW);
                         engine.cache3D.meshes.set(index, {
+                            pickVertices:vbo.data||vertsView.slice(),
+                            pickNormals:nbo.data||normsView.slice(),
                             vbo,
                             nbo,
                             count: vlen / 3,
@@ -1090,6 +1103,7 @@
                         });
                     }
 
+                    /* 开发索引 surface3d · 采样参数曲面的顶点和法向并上传绘制数据。 */
                     function surface3d(engine, entry, index, range) {
                         if (engine.scaleX3D !== engine.scale3D || engine.scaleY3D !== engine.scale3D || engine.scaleZ3D !== engine.scale3D) return false;
                         if (!ArchCore.active)

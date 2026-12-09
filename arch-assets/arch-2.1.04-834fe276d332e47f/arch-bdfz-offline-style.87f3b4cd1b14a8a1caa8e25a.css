@@ -36,23 +36,13 @@
                 grid-column: 1 / -1;
             }
 
-            /* 离线版：隐藏使用说明按钮、我不会使用、拓展资源中心 */
-            :root.arch-bdfz-offline #fullscreen-btn,
+            /* 离线版：隐藏使用说明面板、我不会使用、查看使用说明（右下药丸的 2D/3D 切换按钮照常显示） */
             :root.arch-bdfz-offline #arch-guide-panel,
             :root.arch-bdfz-offline #about-userguide-btn,
             :root.arch-bdfz-offline #about-aushen-btn,
             :root.arch-bdfz-offline #about-website-link,
             :root.arch-bdfz-offline #about-aushen-link {
                 display: none !important;
-            }
-
-            /* 状态药丸少了一个按钮，相应缩短（每个按钮 46px） */
-            :root.arch-bdfz-offline #status-pill:not(.z-height-open) {
-                height: 140px;
-            }
-
-            :root.arch-bdfz-offline #status-pill.coordinate-mode-3d:not(.z-height-open) {
-                height: 94px;
             }
 
             /* 京ICP备 / 京公网安备 仅在 bdfzmode = -1 时显示 */

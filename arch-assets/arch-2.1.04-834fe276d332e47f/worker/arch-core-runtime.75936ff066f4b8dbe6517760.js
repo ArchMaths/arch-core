@@ -605,8 +605,9 @@
                             const vbo = gl.createBuffer();
                             gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
                             gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
+                            const pickVertices=vbo.data || verts.slice();
                             engine.cache3D.lines.set(index, {
-                                centers: !useThickLines && !vbo.data ? verts.slice() : null,
+                                pickVertices,pickStride:useThickLines?7:3,centers:!useThickLines?pickVertices:null,
                                 vbo,
                                 count,
                                 color: entry.color,
@@ -656,8 +657,9 @@
                             gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
                             gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
                             const stride = useThickLines ? 7 : 3;
+                            const pickVertices=vbo.data || verts.slice();
                             engine.cache3D.lines.set(index, {
-                                centers: !useThickLines && !vbo.data ? verts.slice() : null,
+                                pickVertices,pickStride:useThickLines?7:3,centers:!useThickLines?pickVertices:null,
                                 vbo,
                                 count: lineLen / stride,
                                 color: entry.color,
@@ -677,6 +679,8 @@
                             gl.bindBuffer(gl.ARRAY_BUFFER, nbo);
                             gl.bufferData(gl.ARRAY_BUFFER, norms, gl.STATIC_DRAW);
                             engine.cache3D.meshes.set(index, {
+                                pickVertices:vbo.data||verts.slice(),
+                                pickNormals:nbo.data||norms.slice(),
                                 vbo,
                                 nbo,
                                 count: fillLen / 3,
@@ -744,8 +748,9 @@
                             const vbo = gl.createBuffer();
                             gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
                             gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
+                            const pickVertices=vbo.data || verts.slice();
                             engine.cache3D.lines.set(index, {
-                                centers: !useThickLines && !vbo.data ? verts.slice() : null,
+                                pickVertices,pickStride:useThickLines?7:3,centers:!useThickLines?pickVertices:null,
                                 vbo,
                                 count,
                                 color: entry.color,
@@ -1000,6 +1005,8 @@
                         gl.bindBuffer(gl.ARRAY_BUFFER, nbo);
                         gl.bufferData(gl.ARRAY_BUFFER, normsView, gl.STATIC_DRAW);
                         engine.cache3D.meshes.set(index, {
+                            pickVertices:vbo.data||vertsView.slice(),
+                            pickNormals:nbo.data||normsView.slice(),
                             vbo,
                             nbo,
                             count: vlen / 3,
@@ -1087,6 +1094,8 @@
                         gl.bindBuffer(gl.ARRAY_BUFFER, nbo);
                         gl.bufferData(gl.ARRAY_BUFFER, normsView, gl.STATIC_DRAW);
                         engine.cache3D.meshes.set(index, {
+                            pickVertices:vbo.data||vertsView.slice(),
+                            pickNormals:nbo.data||normsView.slice(),
                             vbo,
                             nbo,
                             count: vlen / 3,

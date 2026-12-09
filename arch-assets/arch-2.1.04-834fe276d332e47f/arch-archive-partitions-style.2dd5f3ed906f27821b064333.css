@@ -21,7 +21,7 @@
     .fp-partition-btn { transition: transform .16s ease-out, box-shadow .16s ease-out; }
 }
 :root[data-theme="dark"] .fp-partition-btn[aria-pressed="true"] { border-color: #fff; }
-.fp-partition-btn:focus-visible { outline: 2px solid var(--text-color-default, #334155); outline-offset: 2px; }
+.fp-partition-btn:focus-visible { background-image: var(--arch-focus-fill); }
 .fp-partition-label { color: var(--text-color-subtle, #888); font-size: 12px; margin-top: 4px; }
 #file-panel .cloud-save-item { padding: 8px 12px; overflow-wrap: anywhere; }
 #file-panel .example-save-title, #file-panel .cloud-save-title { min-height: 22px; line-height: 22px; font-weight: bold; }
@@ -47,7 +47,7 @@
 .arch-partition-field select, .arch-partition-field textarea, .arch-partition-field input { width: 100%; min-width: 0; box-sizing: border-box; border: 1px solid var(--border-color, #8d99ab); border-radius: 10px; padding: 9px 10px; font: inherit; color: var(--text-color,var(--text-color-default, #222)); background: var(--input-bg, #fff); }
 .arch-partition-field textarea { resize: vertical; }
 :root[data-theme="dark"] .arch-partition-field select, :root[data-theme="dark"] .arch-partition-field textarea, :root[data-theme="dark"] .arch-partition-field input { color-scheme: dark; color: var(--text-color,var(--text-color-default, #eee)); background: var(--input-bg, #252a33); border-color: #48515f; }
-:root[data-theme="dark"] .arch-partition-field :is(input,textarea,select):focus-visible { border-color: var(--text-color-accent,#36a2ff); outline: 1px solid var(--text-color-accent,#36a2ff); outline-offset: 1px; }
+:root[data-theme="dark"] .arch-partition-field :is(input,textarea,select):focus-visible { background-image: var(--arch-focus-fill); }
 .arch-partition-choice-field { margin: 0; padding: 0; min-width: 0; border: 0; }
 .arch-partition-choice-field legend { padding: 0; margin-bottom: 8px; font-size: 13px; font-weight: 600; }
 .arch-partition-choices { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 2px 0; }

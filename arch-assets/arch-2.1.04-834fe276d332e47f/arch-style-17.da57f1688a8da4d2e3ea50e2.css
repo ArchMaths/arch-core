@@ -493,7 +493,6 @@
 
                     .arch-pass-modal input:focus {
                         border-color: rgba(100,150,255,.6);
-                        box-shadow: 0 0 30px rgba(100,150,255,.3),0 8px 32px 0 rgba(31,38,135,.15)
                     }
 
                     :root[data-theme="dark"] .arch-pass-modal input {
@@ -978,8 +977,7 @@
                     }
 
                     .au-badge:focus-visible {
-                        outline: 2px solid var(--text-color-accent);
-                        outline-offset: 3px
+                        background-image: var(--arch-focus-fill);
                     }
 
                     #ai-service-notice .ai-login-link {
@@ -1042,7 +1040,7 @@
                         width: calc((100% - 4px) / 3);
                     }
 
-                    :is(#file-cloud-seg, #notice-seg) .cloud-seg-slider {
+                    :is(#file-cloud-seg, #notice-seg, #keyboard-catalog-seg) .cloud-seg-slider {
                         background-color: var(--cloud-seg-fill, #fff);
                         translate: 0;
                         scale: 1;
@@ -1052,13 +1050,13 @@
                         pointer-events: none;
                     }
 
-                    :root[data-theme="dark"] :is(#file-cloud-seg, #notice-seg) {
+                    :root[data-theme="dark"] :is(#file-cloud-seg, #notice-seg, #keyboard-catalog-seg) {
                         --cloud-seg-fill: #000;
                         --cloud-seg-ink: #fff;
                         --cloud-seg-icon-filter: brightness(0) invert(1);
                     }
 
-                    :is(#file-cloud-seg, #notice-seg) .cloud-seg-opt.active {
+                    :is(#file-cloud-seg, #notice-seg, #keyboard-catalog-seg) .cloud-seg-opt.active {
                         color: var(--cloud-seg-ink, #000);
                     }
 
@@ -1066,17 +1064,17 @@
                         filter: var(--cloud-seg-icon-filter, brightness(0));
                     }
 
-                    :is(#file-cloud-seg, #notice-seg).pressing .cloud-seg-slider {
+                    :is(#file-cloud-seg, #notice-seg, #keyboard-catalog-seg).pressing .cloud-seg-slider {
                         --cloud-seg-scale-timing: var(--arch-press-timing);
                         scale: 1.15;
                     }
 
-                    :is(#file-cloud-seg, #notice-seg).dragging {
+                    :is(#file-cloud-seg, #notice-seg, #keyboard-catalog-seg).dragging {
                         --cloud-seg-slide-duration: 0s;
                     }
 
                     @media (prefers-reduced-motion: reduce) {
-                        :is(#file-cloud-seg, #notice-seg) .cloud-seg-slider {
+                        :is(#file-cloud-seg, #notice-seg, #keyboard-catalog-seg) .cloud-seg-slider {
                             transition-duration: 0s;
                         }
                     }

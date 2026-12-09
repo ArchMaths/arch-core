@@ -1,0 +1,137 @@
+#plot-list-tools {display:none;}
+/* The toolbar at the top right of the sidebar also carries undo and redo (#canvas-history): plot and geometry in
+   every layout, code and statistics in landscape only. The filter and sort buttons belong to the plot list. */
+body:is([data-ui-mode="plot"],[data-ui-mode="geometry"]):not(.sidebar-hidden) #plot-list-tools,
+body:not(.portrait-mode):is([data-ui-mode="code"],[data-ui-mode="statistics"]):not(.sidebar-hidden) #plot-list-tools {
+    display:flex;align-items:center;gap:5px;position:absolute;top:10px;right:12px;z-index:6;pointer-events:auto;
+}
+body:not([data-ui-mode="plot"]) #plot-list-tools > button {display:none;}
+#plot-list-tools #canvas-history {position:static;}
+/* A statistics sub-page (column summary, regression, palette) has its back button in that corner. */
+body.statistics-subpage-open[data-ui-mode="statistics"] #canvas-history {display:none;}
+#plot-list-tools > button {
+    display:grid;place-items:center;width:36px;height:36px;padding:6px;border:0;border-radius:50%;
+    color:var(--text-color-default);background:transparent;cursor:pointer;
+}
+#plot-reorder-btn[aria-pressed="true"] {background:rgb(128 128 128 / .17);}
+#plot-list-tools > button:focus-visible {opacity:.7;}
+#plot-list-tools img {width:23px;height:23px;object-fit:contain;pointer-events:none;}
+:root[data-theme="dark"] :is(#plot-list-tools,#plot-input-tools,#plot-input-menu) img {filter:invert(1);}
+body {
+    --plot-input-button-size:64px;
+    --plot-input-button-bottom:30px;
+    --plot-sidebar-bottom:15px;
+}
+body[data-ui-mode="plot"] #entry-list {
+    margin-top:50px;padding-top:12px;padding-bottom:16px;
+    mask-image:linear-gradient(transparent,#000 10px,#000 calc(100% - 12px),transparent);
+    -webkit-mask-image:linear-gradient(transparent,#000 10px,#000 calc(100% - 12px),transparent);
+}
+body:not(.portrait-mode)[data-ui-mode="plot"] #entry-list {
+    margin-bottom:calc(var(--plot-input-button-bottom) + var(--plot-input-button-size) - var(--plot-sidebar-bottom) + 8px);
+}
+/* A changing readout must not invalidate a mask over the entire scrolling surface. */
+body.arch-android.arch-playback-surface[data-ui-mode="plot"] #entry-list {mask-image:none;-webkit-mask-image:none;}
+body.arch-android.arch-playback-surface .arch-live-readout {will-change:transform;}
+body.portrait-mode:is([data-ui-mode="plot"],[data-ui-mode="geometry"]) #plot-list-tools {top:13px;right:12px;}
+body.portrait-mode[data-ui-mode="plot"] #entry-list {margin-top:54px;padding-top:6px;}
+body.portrait-mode[data-ui-mode="geometry"] #geometry-panel {margin-top:54px;padding-top:6px;}
+/* The grab bar on top of the sheet: plot, 2D/3D geometry and statistics in portrait layouts (phone, foldable, tablet). */
+body.portrait-mode:is([data-ui-mode="plot"],[data-ui-mode="geometry"],[data-ui-mode="statistics"]) #portrait-resize-handle {
+    position:absolute;top:0;left:calc(50% - 32px);width:64px;height:17px;cursor:ns-resize;pointer-events:auto;touch-action:none;
+}
+body.portrait-mode:is([data-ui-mode="plot"],[data-ui-mode="geometry"],[data-ui-mode="statistics"]) #portrait-resize-handle::after {
+    content:"";display:block;margin:5px auto;width:44px;height:6px;background:var(--text-color-subtle,#888);opacity:.65;border-radius:9px;
+}
+.plot-quick-input {display:flex;width:100%;border-bottom:2px solid var(--text-color-subtle,#888);}
+.plot-quick-input button {min-height:38px;border:0;background:transparent;color:var(--text-color-subtle,#777);font:italic 18px 'HarmonyOS_SC',sans-serif;}
+.plot-input-plus {width:30px;cursor:pointer;}
+.plot-input-line {flex:1;text-align:left;cursor:text;}
+.plot-quick-input button:hover,.plot-quick-input button:focus-visible {color:var(--text-color-default);}
+#plot-input-tools {position:relative;margin-inline-start:12px;pointer-events:auto;}
+#plot-input-menu-btn {
+    box-sizing:border-box;width:var(--plot-input-button-size);height:var(--plot-input-button-size);
+    padding:10px;display:grid;place-items:center;border:1px solid var(--ui-surface-border-color,#bbb);
+    border-radius:50%;background:var(--keyboard-solid-bg-color,#f5f5f5);
+}
+#plot-input-menu-btn[aria-expanded="true"] {visibility:hidden;}
+:root[data-theme="dark"] #plot-input-tools #plot-input-menu-btn img {filter:brightness(0) invert(1) !important;}
+#plot-input-menu-btn img,#plot-input-menu .plot-menu-folded-icon {width:28.6px;height:28.6px;pointer-events:none;}
+#plot-input-menu {
+    position:fixed;z-index:1004;box-sizing:border-box;min-width:150px;padding:8px;overflow:hidden;
+    background:var(--keyboard-solid-bg-color,#f5f5f5);color:var(--text-color-default);
+    border:1px solid var(--ui-surface-border-color,#ccc);border-radius:20px;box-shadow:0 5px 20px #0002;
+}
+#plot-input-menu .plot-menu-folded-icon {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);}
+#plot-input-menu button {
+    width:100%;display:grid;grid-template-columns:24px minmax(0,1fr);align-items:center;gap:9px;
+    border:0;border-radius:12px;background-color:transparent;
+    color:inherit;text-align:left;padding:8px 6px;font:16px 'HarmonyOS_SC',sans-serif;cursor:pointer;
+}
+#plot-input-menu button[hidden] {display:none;}
+#plot-input-menu button img {width:20px;height:20px;object-fit:contain;justify-self:center;pointer-events:none;}
+#plot-input-menu button:hover {background:rgb(128 128 128 / .12);}
+#plot-input-menu i {justify-self:center;font-size:14px;font-style:normal;}
+#plot-input-menu .plot-point-prefix {font-size:5.6px;white-space:nowrap;}
+#plot-input-menu [data-plot-input="ai"] {
+    --plot-ai-gradient:linear-gradient(100deg,#1872bd,#8053cb,#d44bb0);
+}
+#plot-input-menu .plot-ai-icon {
+    width:15.4px;height:15.4px;background:var(--plot-ai-gradient);
+    -webkit-mask:var(--plot-ai-mask) center/contain no-repeat;
+    mask:var(--plot-ai-mask) center/contain no-repeat;
+}
+#plot-input-menu [data-plot-input="ai"] span {
+    color:var(--text-color-accent,#376dcb);background:var(--plot-ai-gradient);
+    background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent;
+}
+#plot-text-dialog {
+    position:fixed;inset:var(--plot-text-top,0px) 0 var(--plot-text-bottom,0px);margin:auto;
+    max-width:calc(100vw - 64px);max-height:calc(var(--plot-text-visible-height,100dvh) - 32px);overflow:auto;
+}
+#plot-text-dialog:not([open]) {display:none;}
+#plot-text-dialog::backdrop {background:rgba(0,0,0,.35);}
+#plot-text-dialog form {display:flex;flex-direction:column;gap:16px;}
+#plot-text-dialog h3 {margin:0;}
+#plot-text-dialog .feedback-textarea {background-color:#e8e8e8;background-image:none;}
+:root[data-theme="dark"] #plot-text-dialog .feedback-textarea {background-color:#383838;}
+@media (prefers-reduced-motion:reduce) {
+    #plot-text-dialog {animation:none;}
+}
+body.portrait-mode #plot-input-tools {display:none;}
+:is(#entry-list,.entry-measure-host) .entry-item:not(.expanded) .entry-text-area {padding-right:40px;}
+:is(#entry-list,.entry-measure-host) .entry-item:not(.expanded) .entry-text-area::after {
+    content:"";position:absolute;top:50%;right:9px;width:18px;height:18px;transform:translateY(-50%);pointer-events:none;
+    background:var(--text-color-subtle,#888);opacity:.65;mask:var(--plot-card-more) center/contain no-repeat;
+    -webkit-mask:var(--plot-card-more) center/contain no-repeat;
+}
+:is(#entry-list,.entry-measure-host) .entry-item.has-playback:not(.expanded) .entry-text-area::after {top:calc(5px + .75em);}
+:is(#entry-list,.entry-measure-host) .entry-item.has-playback:not(.expanded) .entry-actions-new {top:auto;bottom:3px;right:5px;transform:none;}
+:is(#entry-list,.entry-measure-host) .independent-variable-item .entry-value {text-decoration:underline solid #888 2px;text-underline-offset:2px;}
+:is(#entry-list,.entry-measure-host) .independent-variable-item .entry-text-area:hover {text-decoration:none;}
+.entry-sort-handle {
+    position:absolute;inset:0;z-index:3;width:100%;height:100%;border:0;border-radius:inherit;
+    background:rgb(128 128 128 / .23);color:var(--text-color-default);cursor:grab;touch-action:none;
+}
+.entry-sort-handle:active {cursor:grabbing;}
+.entry-sort-handle::before {
+    content:"";position:absolute;left:7px;top:50%;transform:translateY(-50%);width:12px;height:18px;
+    background:radial-gradient(circle,currentColor 1.6px,transparent 1.9px) 0 0/6px 6px;opacity:.75;
+}
+#sidebar.plot-reordering .entry-text-area::after,#sidebar.plot-reordering .entry-item[data-index]::before {visibility:hidden;}
+#sidebar.plot-reordering .plot-quick-input {visibility:hidden;}
+.plot-drop-line {position:absolute;left:0;right:0;height:3px;border-radius:3px;background:var(--text-color-accent,#1677db);z-index:5;pointer-events:none;}
+.plot-drag-card {
+    position:fixed;z-index:1002;pointer-events:none;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    padding:10px 16px;color:var(--text-color-default);background:var(--keyboard-solid-bg-color,#eee);
+    border:1px solid var(--text-color-accent,#1677db);border-radius:15px;box-shadow:0 4px 14px #0003;
+}
+
+/* Composite the static panel independently of the moving WebGL canvas. */
+:root[data-transparency-enabled="false"] #sidebar {will-change:transform;}
+
+#plot-dimension-modal h3 {text-align:left;margin:0;}
+#plot-dimension-modal .cloud-upload-modal-notice {text-align:left;}
+#plot-dimension-modal .cloud-upload-modal {box-sizing:border-box;width:min(390px,calc(100vw - 24px));outline:none;}
+#plot-dimension-modal .cloud-upload-modal-actions {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(3px,1vw,8px);}
+#plot-dimension-modal button {white-space:nowrap;min-width:0;padding-inline:0;font-size:clamp(10px,3vw,14px);user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;}

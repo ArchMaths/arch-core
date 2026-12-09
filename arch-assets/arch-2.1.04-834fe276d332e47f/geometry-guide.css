@@ -1,0 +1,262 @@
+/* Creation tip cards in the geometry sidebar (2D and 3D, see geometry-guide.js). The surface matches the tool
+   cards (.geo-btn); every text uses HarmonyOS Sans SC Bold (the 'HarmonyOS_SC' face) without synthetic bolding,
+   and highlights use the global accent colour. */
+:root {
+    --agc-chevron-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M6 3.4 10.6 8 6 12.6' fill='none' stroke='%23000' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.agc-card {
+    --agc-accent: var(--text-color-accent, #007bff);
+    --agc-subtle: color-mix(in srgb, currentColor 52%, transparent);
+    --agc-field-bg: rgba(255, 255, 255, .62);
+    --agc-field-border: rgba(0, 0, 0, .12);
+    flex: 0 0 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    display: grid;
+    gap: 10px;
+    padding: 13px 13px 14px;
+    border-radius: 15px;
+    background-color: rgba(255, 255, 255, .5);
+    backdrop-filter: saturate(180%);
+    -webkit-backdrop-filter: saturate(180%);
+    border: 1px solid rgba(255, 255, 255, .4);
+    box-shadow: 0 4px 12px 0 rgba(0, 0, 0, .05);
+    color: #222;
+    font-family: 'HarmonyOS_SC', Arial, sans-serif;
+    font-weight: normal;
+    font-size: 14px;
+    line-height: 1.45;
+    text-align: left;
+}
+:root[data-theme="dark"] .agc-card {
+    --agc-field-bg: rgba(0, 0, 0, .2);
+    --agc-field-border: rgba(255, 255, 255, .14);
+    background-color: rgba(60, 60, 60, .45);
+    border-color: rgba(255, 255, 255, .1);
+    box-shadow: 0 4px 15px 0 rgba(0, 0, 0, .3);
+    color: #e0e0e0;
+}
+:root[data-transparency-enabled="false"] .agc-card {
+    background-color: var(--floating-surface-solid-color, var(--entry-item-bg-color));
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+.agc-card, .agc-card :is(*, input, button, code, strong, summary) {
+    font-family: 'HarmonyOS_SC', Arial, sans-serif;
+    font-weight: normal;
+}
+.agc-card p { margin: 0; }
+
+/* Rounded ">" (drawn as a mask so it takes the text colour). */
+.agc-chevron {
+    display: inline-block;
+    flex: none;
+    width: 14px;
+    height: 14px;
+    background-color: currentColor;
+    -webkit-mask: var(--agc-chevron-mask) center / contain no-repeat;
+    mask: var(--agc-chevron-mask) center / contain no-repeat;
+    transition: transform .2s cubic-bezier(.25, .8, .25, 1);
+}
+
+.agc-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.agc-title { font-size: 15.5px; }
+.agc-command { font-size: 11.5px; color: var(--agc-subtle); overflow-wrap: anywhere; }
+.agc-detail { flex: 1 1 auto; min-width: 0; font-size: 12.5px; color: var(--agc-subtle); }
+.agc-hint { font-size: 13px; line-height: 1.55; color: color-mix(in srgb, currentColor 80%, transparent); }
+
+/* Step flow: done › current › next. */
+.agc-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 3px; }
+.agc-step { display: inline-flex; align-items: center; gap: 3px; min-width: 0; font-size: 12.5px; color: var(--agc-subtle); }
+.agc-step-sep { width: 12px; height: 12px; opacity: .55; }
+.agc-step-text {
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    transition: background-color .2s ease, color .2s ease, border-color .2s ease;
+}
+.agc-step[data-state="done"] .agc-step-text { color: color-mix(in srgb, currentColor 75%, transparent); background: color-mix(in srgb, currentColor 7%, transparent); }
+.agc-step[data-state="current"] .agc-step-text {
+    color: var(--agc-accent);
+    background: color-mix(in srgb, var(--agc-accent) 13%, transparent);
+    border-color: color-mix(in srgb, var(--agc-accent) 42%, transparent);
+}
+.agc-step[data-retry] .agc-step-text {
+    color: #d9480f;
+    background: color-mix(in srgb, #ff9500 15%, transparent);
+    border-color: color-mix(in srgb, #ff9500 50%, transparent);
+}
+:root[data-theme="dark"] .agc-step[data-retry] .agc-step-text { color: #ffb066; }
+
+/* Creation method menu (replaces the browser <select>). */
+.agc-menu { display: grid; min-width: 0; }
+:is(.agc-card, .agc-keyhint) .agc-menu-trigger {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 6px 4px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: inherit;
+    font-size: 13.5px;
+    text-align: left;
+    cursor: pointer;
+}
+:is(.agc-card, .agc-keyhint) .agc-menu-trigger:hover { background: color-mix(in srgb, currentColor 6%, transparent); }
+.agc-menu-trigger .agc-chevron { width: 15px; height: 15px; color: var(--agc-accent); }
+.agc-menu.open .agc-menu-chevron { transform: rotate(90deg); }
+.agc-menu-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agc-menu-list {
+    display: grid;
+    gap: 1px;
+    margin-top: 4px;
+    padding: 8px 6px 6px;
+    border-radius: 13px;
+    background: rgba(255, 255, 255, .7);
+    border: 1px solid rgba(255, 255, 255, .55);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, .09);
+    animation: agc-menu-in .18s cubic-bezier(.25, .8, .25, 1);
+}
+:root[data-theme="dark"] .agc-menu-list { background: rgba(38, 38, 38, .72); border-color: rgba(255, 255, 255, .08); box-shadow: 0 6px 20px rgba(0, 0, 0, .35); }
+.agc-menu-list[hidden] { display: none; }
+.agc-menu-caption { padding: 0 8px 5px; font-size: 11px; line-height: 1.3; color: var(--agc-subtle); }
+:is(.agc-card, .agc-keyhint) .agc-menu-option {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    margin: 0;
+    padding: 7px 8px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+}
+:is(.agc-card, .agc-keyhint) .agc-menu-option:is(:hover, :focus-visible) { background: color-mix(in srgb, currentColor 8%, transparent); }
+.agc-menu-option.selected { color: var(--agc-accent); }
+.agc-menu-mark { flex: none; width: 6px; height: 6px; border-radius: 50%; background: transparent; }
+.agc-menu-option.selected .agc-menu-mark { background: var(--agc-accent); }
+@keyframes agc-menu-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+
+/* Parameter disclosure with the rounded ">" instead of the triangle marker. */
+.agc-card .sp-parameters > summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: max-content;
+    padding: 2px 4px 2px 2px;
+    list-style: none;
+    cursor: pointer;
+    font-size: 13px;
+    color: color-mix(in srgb, currentColor 82%, transparent);
+}
+.agc-card .sp-parameters > summary::-webkit-details-marker { display: none; }
+.agc-card .sp-parameters > summary::marker { content: ''; }
+.agc-summary-chevron { width: 13px; height: 13px; }
+.agc-card .sp-parameters[open] > summary .agc-summary-chevron { transform: rotate(90deg); }
+
+/* Inputs open the Arch keyboard; the accent marks the step being picked and the field being typed. */
+.agc-field-label { font-size: 11.5px; color: var(--agc-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agc-card .agc-input {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    height: 34px;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 5px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--agc-field-border);
+    background: var(--agc-field-bg);
+    color: inherit;
+    font-size: 13.5px;
+    cursor: pointer;
+    caret-color: transparent;
+    outline: none;
+    transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease;
+}
+.agc-card .agc-input:focus-visible, .agc-card .agc-input.sp-current { border-color: color-mix(in srgb, var(--agc-accent) 70%, transparent); }
+.agc-card .agc-input.agc-input-editing {
+    border-color: var(--agc-accent);
+    background-color: color-mix(in srgb, var(--agc-accent) 9%, var(--agc-field-bg));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--agc-accent) 22%, transparent);
+}
+.agc-card .agc-input::placeholder { color: var(--agc-subtle); }
+
+/* Create button: pill (radius = half the height) with the dialog「确认」fill and the rub/glow response. */
+.agc-card .agc-primary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 40px;
+    margin: 0;
+    padding: 0 18px;
+    border-radius: 20px;
+    font-size: 14.5px;
+    overflow: hidden;
+}
+.agc-card .agc-secondary {
+    height: 32px;
+    margin: 0 0 0 auto;
+    padding: 0 16px;
+    border-radius: 16px;
+    font-size: 13px;
+    overflow: hidden;
+}
+.agc-card .sp-chosen { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* The geometry sidebar scrolls vertically only (2D and 3D); geometry-guide.js also undoes programmatic sideways scrolls. */
+#geometry-panel { overflow-x: hidden; overscroll-behavior-x: none; touch-action: pan-y; }
+
+/* Top notifications wrap at a comfortable measure: the bubble then keeps that width and grows in height, with the
+   same 28px corner radius as the single-line bubble. */
+#geometry-interaction-prompt {
+    box-sizing: border-box;
+    width: max-content;
+    max-width: min(620px, calc(100vw - 24px));
+    height: auto;
+    min-height: 56px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    border-radius: 28px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.45;
+}
+#geometry-interaction-prompt.multiline { white-space: pre-wrap; }
+
+/* Keyboard command bubble: command, step progress and the construction menu (geometry-guide.js commandHint). */
+#geometry-interaction-prompt.agc-keyhint-prompt { padding-top: 12px; padding-bottom: 12px; text-align: left; }
+#geometry-interaction-prompt.agc-keyhint-prompt.show { pointer-events: auto; }
+#geometry-interaction-prompt.agc-keyhint-prompt::before { top: 27px; }
+.agc-keyhint {
+    --agc-accent: var(--text-color-accent, #007bff);
+    --agc-subtle: color-mix(in srgb, currentColor 55%, transparent);
+    display: grid;
+    gap: 7px;
+    min-width: 0;
+    line-height: 1.4;
+}
+.agc-keyhint :is(button, code) { font: inherit; }
+.agc-keyhint-head { display: flex; align-items: baseline; gap: 4px 8px; flex-wrap: wrap; min-height: 22px; }
+.agc-keyhint .agc-keyhint-name { font-size: 15.5px; }
+.agc-keyhint-title { font-size: 13px; color: var(--agc-subtle); }
+.agc-keyhint-progress { margin-left: auto; padding-left: 10px; font-size: 12.5px; color: var(--agc-accent); white-space: nowrap; }
+.agc-keyhint .agc-steps { gap: 5px 2px; }
+.agc-keyhint .agc-step-text { padding: 2px 9px; }
+.agc-keyhint .agc-menu-trigger { margin-left: -4px; padding: 4px; width: calc(100% + 4px); }
+/* The unfolded list must not widen the bubble; its options wrap within the current width. */
+.agc-keyhint .agc-menu-list { contain: inline-size; }
+.agc-keyhint .agc-menu-text { min-width: 0; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) {
+    .agc-chevron, .agc-step-text { transition: none; }
+    .agc-menu-list { animation: none; }
+}

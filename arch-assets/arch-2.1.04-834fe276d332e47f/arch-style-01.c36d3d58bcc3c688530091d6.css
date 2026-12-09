@@ -5,6 +5,30 @@
                 forced-color-adjust: none;
             }
 
+            :root {
+                --arch-focus-tint: color-mix(in srgb, var(--text-color-accent, #007bff) 18%, transparent);
+                --arch-focus-fill: linear-gradient(var(--arch-focus-tint), var(--arch-focus-tint));
+            }
+
+            /* Keep focus visible without a platform-dependent ring or a layout shift. */
+            :focus {
+                outline: none;
+            }
+
+            :root :focus-visible:where(:not(.plot-quick-input button, #keyboard-input-display, #plot-text-dialog textarea, #plot-list-tools button, #keyboard-catalog input[type="search"], #canvas-history button, #arch-app-guide *)) {
+                background-image: var(--arch-focus-fill);
+            }
+
+            @media (forced-colors: active) {
+                :root { --arch-focus-fill: none; }
+
+                :root :focus-visible:where(:not(.plot-quick-input button, #keyboard-input-display, #plot-text-dialog textarea, #plot-list-tools button, #keyboard-catalog input[type="search"], #canvas-history button, #arch-app-guide *)) {
+                    forced-color-adjust: none;
+                    background-color: Highlight;
+                    color: HighlightText;
+                }
+            }
+
             /* [01.01] 启动画面和账户背景 */
             #arch-startup-splash {
                 position: fixed;
@@ -572,9 +596,7 @@
             }
 
             .statistics-cell:hover, .statistics-cell:focus {
-                background: var(--entry-item-hover-bg-color);
-                outline: 1px solid var(--text-color-accent);
-                outline-offset: -1px;
+                background-color: var(--entry-item-hover-bg-color);
             }
 
             .statistics-cell.has-error {
@@ -646,6 +668,31 @@
                 height: 20px;
                 margin-right: 0;
                 vertical-align: 0;
+            }
+
+            /* Action menu of a cloud archive (file panel, 「我的」): icons follow the text colour. */
+            .arch-action-menu .arch-action-icon {
+                display: block;
+                flex: none;
+                width: 20px;
+                height: 20px;
+                background: currentColor;
+                -webkit-mask: var(--action-icon) center / contain no-repeat;
+                mask: var(--action-icon) center / contain no-repeat;
+            }
+
+            .arch-action-menu button.arch-action-danger {
+                color: #e5484d;
+            }
+
+            :root[data-theme="dark"] .arch-action-menu button.arch-action-danger {
+                color: #f85149;
+            }
+
+            .cloud-serial-tip.cloud-share-note {
+                margin-top: 10px;
+                font-size: 12px;
+                color: var(--text-color-subtle, #888);
             }
 
             .statistics-summary-label, .statistics-section-title {
@@ -1021,7 +1068,7 @@
                 position: absolute;
                 top: 15px;
                 left: 15px;
-                bottom: 15px;
+                bottom: var(--plot-sidebar-bottom, 15px);
                 width: 400px;
                 min-width: 200px;
                 max-width: 80vw;
@@ -1049,6 +1096,20 @@
 
             .menu-nav-panel > .menu-nav-rect-btn {
                 padding: 10px;
+            }
+
+            /* These surfaces use their own pointer gestures and formula cursor. */
+            :is(#entry-list,#keyboard,#keyboard-catalog,#plot-list-tools,#plot-input-menu,#keyboard-toggle-container,
+                #status-pill,#view-mode-toggle-circle,#reset-view-btn,#selection-mode-btn,#screenshot-btn,#annotation-split-btn,button,.btn,[role="button"]),
+            :is(#entry-list,#keyboard,#keyboard-catalog,#plot-list-tools,#plot-input-menu,#keyboard-toggle-container,
+                #status-pill,#view-mode-toggle-circle,#reset-view-btn,#selection-mode-btn,#screenshot-btn,#annotation-split-btn,button,.btn,[role="button"]) * {
+                user-select: none;
+                -webkit-user-select: none;
+                -webkit-touch-callout: none;
+                -webkit-tap-highlight-color: transparent;
+            }
+            :is(#entry-list,#keyboard,#keyboard-catalog,#status-pill,button,.btn,[role="button"]) :is(img,svg) {
+                -webkit-user-drag: none;
             }
 
             #main-content-title {
@@ -1772,6 +1833,14 @@
                 touch-action: manipulation;
             }
             .style-parameter-row > :first-child { flex: none; white-space: nowrap; }
+            .style-parameter-range {
+                margin-left: 2px;
+                font-size: .72em;
+                font-weight: normal;
+                opacity: .75;
+                vertical-align: -.35em;
+                line-height: 0;
+            }
             .style-parameter-row:last-child { border-bottom: 0; }
             .style-parameter-row:hover, .style-parameter-row:focus-visible {
                 background: var(--entry-item-bg-color);
@@ -1813,6 +1882,34 @@
             .function-controls .slider-group .custom-slider-container {
                 flex: 1;
                 min-width: 50px;
+            }
+
+            /* Slider and palette views share one grid cell with hidden parameter rows, so they take the parameter
+               view's height and spread their rows over it. */
+            .style-color-area {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr);
+                margin: 0 0 8px;
+            }
+            .style-color-area > :is(.style-color-sizer, .style-slider-list, .swatches-grid) {
+                grid-area: 1 / 1;
+                min-width: 0;
+                margin: 0;
+            }
+            .style-color-area > .style-color-sizer {
+                visibility: hidden;
+                pointer-events: none;
+            }
+            .style-color-area > .style-slider-list {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr);
+            }
+            .style-color-area > :is(.style-slider-list, .swatches-grid) {
+                grid-auto-rows: minmax(0, 1fr);
+                align-items: center;
+            }
+            .style-color-area > .style-slider-list > .slider-group {
+                margin: 0;
             }
 
             /* [01.07] 设置页与分段控件
@@ -1903,10 +2000,8 @@
                 cursor: grabbing;
             }
 
-            #bottom-right-overlay {
-                position: absolute;
+            #canvas-status, #canvas-history {
                 bottom: 10px;
-                right: 10px;
                 z-index: 10;
                 display: flex;
                 align-items: center;
@@ -1915,15 +2010,51 @@
                 user-select: none;
             }
 
-            #fps-display {
+            #canvas-status {
+                position: fixed;
+                left: 10px;
+                flex-wrap: wrap;
+            }
+
+            #canvas-status[hidden], #canvas-loading-status:empty {
+                display: none;
+            }
+
+            #canvas-status > div {
                 background-color: var(--overlay-bg-color);
                 padding: 3px 6px;
                 border-radius: 10px;
                 font-size: 0.9em;
                 color: var(--overlay-text-color);
-                pointer-events: none;
-                user-select: none;
             }
+
+            #canvas-history {
+                position: absolute;
+                right: 10px;
+            }
+
+            #canvas-history button {
+                display: grid;
+                place-items: center;
+                width: 36px;
+                height: 36px;
+                padding: 0;
+                border: 0;
+                background: transparent;
+                cursor: pointer;
+                pointer-events: auto;
+                touch-action: manipulation;
+            }
+
+            #canvas-history button img {
+                width: 21px;
+                height: 21px;
+                object-fit: contain;
+            }
+
+            #canvas-history button:focus-visible img { opacity: .65; }
+            #canvas-history button:disabled { cursor: default; opacity: .35; }
+            :root[data-theme="dark"] #canvas-history img { filter: invert(1); }
 
             #bdfz-theme-card {
                 padding: 12px 10px;
@@ -1992,10 +2123,12 @@
                 pointer-events: none;
             }
 
-            .bdfz-theme-option[aria-pressed="true"] .bdfz-theme-circle,
-            .bdfz-theme-option:focus-visible .bdfz-theme-circle {
-                outline: 2px solid var(--text-color-default);
-                outline-offset: -2px;
+            .bdfz-theme-option[aria-pressed="true"] .bdfz-theme-circle {
+                border-color: var(--text-color-default);
+            }
+
+            #bdfz-theme-card .bdfz-theme-option:focus-visible {
+                background-image: var(--arch-focus-fill);
             }
 
             #info-display {
@@ -2056,7 +2189,6 @@
             .settings-nav-track {
                 background-color: rgba(221, 221, 221, 0.023);
                 border-radius: 33px;
-                padding: 4px;
                 width: 100%;
                 display: flex;
                 position: relative;
@@ -2071,8 +2203,7 @@
             }
 
             .settings-nav-knob {
-                top: 4px !important;
-                height: calc(100% - 8px) !important;
+                box-sizing: border-box;
                 background-color: rgba(255, 255, 255, 0.65) !important;
                 backdrop-filter: blur(15px) saturate(180%);
                 -webkit-backdrop-filter: blur(15px) saturate(180%);
@@ -2087,21 +2218,17 @@
                 box-shadow: 0 4px 15px 0 rgba(0, 0, 0, 0.4) !important;
             }
 
-            .settings-nav-knob.rubbable.rubbing {
-                --press-scale: 1.1;
-                transition: transform var(--arch-press-timing), width 0.08s ease-out, background-color 0.2s;
-            }
-
             .settings-nav-item {
-                height: 38px;
+                height: 55px;
                 flex: 1;
                 display: flex;
+                flex-direction: column;
                 align-items: center;
                 justify-content: center;
-                gap: 8px;
+                gap: 3px;
                 z-index: 2;
                 cursor: pointer;
-                font-size: 0.9em;
+                font-size: clamp(10px, 1.8vw, 12px);
                 font-weight: bold;
                 color: var(--text-color-subtle);
                 pointer-events: none;
@@ -2135,8 +2262,9 @@
                 filter: var(--segmented-on-icon-filter, brightness(0) invert(1));
             }
 
-            .settings-nav-item span {
-                display: none;
+            .settings-nav-text {
+                line-height: 1.1;
+                white-space: nowrap;
             }
 
             :root[data-immersive-strong] .settings-nav-knob {
@@ -2168,6 +2296,23 @@
                 gap: 16px;
             }
 
+            .math-setting-icon {
+                width: 27px;
+                height: 22px;
+                flex: none;
+            }
+
+            .math-setting-beta {
+                display: inline-block;
+                padding: .18em .48em;
+                border-radius: 999px;
+                background-color: #c82135;
+                color: #fff;
+                font-size: .68em;
+                line-height: 1;
+                vertical-align: super;
+            }
+
             .settings-item-icon {
                 width: 20px;
                 height: 20px;
@@ -2189,16 +2334,21 @@
             }
 
             .settings-group {
-                background-color: rgba(128, 128, 128, 0.006);
                 border-radius: 16px;
-                padding: 12px 15px;
+                padding: 12px;
+                background-color: rgb(128 128 128 / .06);
                 display: flex;
                 flex-direction: column;
                 gap: 10px;
+                min-width: 0;
             }
 
-            :root[data-theme="dark"] .settings-group {
-                background-color: rgba(0, 0, 0, 0.006);
+            .settings-from-core-wrapper .settings-group > h3 {
+                margin: 0;
+                padding: 0;
+                border: 0;
+                color: var(--text-color-subtle);
+                font-size: .82rem;
             }
 
             .settings-panel-content {
@@ -2560,8 +2710,8 @@
             }
 
             #keyboard-toggle-btn {
-                height: 64px;
-                border-radius: 32px;
+                height: var(--plot-input-button-size, 64px);
+                border-radius: calc(var(--plot-input-button-size, 64px) / 2);
                 font-weight: bold;
                 font-size: 18px;
                 padding: 0 35px;
@@ -2839,7 +2989,7 @@
                 }
 
                 body.portrait-mode #sidebar.fullscreen {
-                    width: 400px;
+                    width: 390px;
                     right: auto;
                 }
             }
@@ -3013,7 +3163,7 @@
              */
             #keyboard-toggle-container {
                 position: absolute;
-                bottom: 30px;
+                bottom: var(--plot-input-button-bottom, 30px);
                 left: 75px;
                 right: 20px;
                 z-index: 900 !important;
@@ -3031,6 +3181,7 @@
             }
 
             #keyboard {
+                --keyboard-default-key-height: 36px;
                 position: fixed;
                 bottom: 5px;
                 left: 5px;
@@ -3045,9 +3196,11 @@
                 box-shadow: 0 -5px 20px rgba(0, 0, 0, 0.1);
                 display: flex;
                 flex-direction: column;
-                padding: 10px 10px 10px 10px;
+                --keyboard-resize-strip: 18px;
+                padding: var(--keyboard-resize-strip) 10px 10px;
                 z-index: 1000;
                 overflow: hidden;
+                overflow: clip;
                 transform: translateY(calc(100% + 10px));
                 opacity: 0;
                 visibility: hidden;
@@ -3093,7 +3246,7 @@
                 top: 0;
                 left: 16px;
                 right: 16px;
-                height: 10px;
+                height: var(--keyboard-resize-strip);
                 z-index: 3;
                 cursor: ns-resize;
                 touch-action: none;
@@ -3103,9 +3256,9 @@
                 content: '';
                 position: absolute;
                 left: 50%;
-                top: 3px;
-                width: 36px;
-                height: 3px;
+                top: 6px;
+                width: 48px;
+                height: 4px;
                 transform: translateX(-50%);
                 border-radius: 2px;
                 background: var(--text-color-subtle, #888);
@@ -3252,13 +3405,11 @@
 
             #keyboard-input-display .cursor {
                 display: inline-block;
-                width: 1.5px;
-                height: 70%;
+                width: 2px;
+                height: 1.1em;
+                vertical-align: -0.15em;
                 background-color: var(--text-color-default);
                 animation: blink 1s step-end infinite;
-                position: relative;
-                top: 0.15em;
-                margin: 0 -0.75px;
             }
 
             @keyframes blink {
@@ -3296,7 +3447,7 @@
                 min-width: 30px;
                 padding: 0 5px;
                 font-size: clamp(12px, 2.5vw, 15px);
-                height: 36px;
+                height: var(--keyboard-default-key-height);
                 border-radius: 18px;
                 display: flex;
                 align-items: center;
@@ -3446,7 +3597,7 @@
                 background-color: var(--sidebar-solid-bg-color) !important;
             }
 
-            :root[data-transparency-enabled="false"] .geo-btn, :root[data-transparency-enabled="false"] .code-panel-actions .btn, :root[data-transparency-enabled="false"] :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn), :root[data-transparency-enabled="false"] .rub-pill, :root[data-transparency-enabled="false"] #view-mode-toggle-circle, :root[data-transparency-enabled="false"] #reset-view-btn, :root[data-transparency-enabled="false"] #annotation-split-btn {
+            :root[data-transparency-enabled="false"] .geo-btn, :root[data-transparency-enabled="false"] .code-panel-actions .btn, :root[data-transparency-enabled="false"] :is(#keyboard-toggle-btn, #plot-input-menu-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn), :root[data-transparency-enabled="false"] .rub-pill, :root[data-transparency-enabled="false"] #view-mode-toggle-circle, :root[data-transparency-enabled="false"] #reset-view-btn, :root[data-transparency-enabled="false"] #annotation-split-btn {
                 background-color: var(--floating-surface-solid-color, var(--entry-item-bg-color)) !important;
                 backdrop-filter: none !important;
                 -webkit-backdrop-filter: none !important;
@@ -3489,14 +3640,14 @@
                 -webkit-backdrop-filter: none !important;
             }
 
-            :root[data-immersive-strong] #sidebar-background, :root[data-immersive-strong] :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn, #arch-settings-btn, #arch-logout-btn, .theme-pill-btn), :root[data-immersive-strong] #keyboard, :root[data-immersive-strong] .rub-pill, :root[data-immersive-strong] :is(.floating-pill-container, #show-sidebar-btn), :root[data-immersive-strong] .top-right-menu-toggle, :root[data-immersive-strong] .top-right-menu-dropdown, :root[data-immersive-strong] :is(#ai-chat-panel,#arch-guide-panel) {
+            :root[data-immersive-strong] #sidebar-background, :root[data-immersive-strong] :is(#keyboard-toggle-btn, #plot-input-menu-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn, #arch-settings-btn, #arch-logout-btn, .theme-pill-btn), :root[data-immersive-strong] #keyboard, :root[data-immersive-strong] .rub-pill, :root[data-immersive-strong] :is(.floating-pill-container, #show-sidebar-btn), :root[data-immersive-strong] .top-right-menu-toggle, :root[data-immersive-strong] .top-right-menu-dropdown, :root[data-immersive-strong] :is(#ai-chat-panel,#arch-guide-panel) {
                 backdrop-filter: var(--arch-pill-backdrop, blur(10px) saturate(180%)) !important;
                 -webkit-backdrop-filter: var(--arch-pill-backdrop, blur(10px) saturate(180%)) !important;
                 border: 1px solid var(--ui-surface-border-color) !important;
                 box-shadow: var(--arch-pill-shadow, inset 0 1px 2px rgba(255, 255, 255, 0.65), inset 0 0 6px rgba(255, 255, 255, 0.28), 0 8px 32px rgba(0, 0, 0, 0.18)) !important;
             }
 
-            :root[data-immersive-strong][data-theme="dark"] #sidebar-background, :root[data-immersive-strong][data-theme="dark"] :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn, #arch-settings-btn, #arch-logout-btn, .theme-pill-btn), :root[data-immersive-strong][data-theme="dark"] #keyboard, :root[data-immersive-strong][data-theme="dark"] .rub-pill, :root[data-immersive-strong][data-theme="dark"] :is(.floating-pill-container, #show-sidebar-btn), :root[data-immersive-strong][data-theme="dark"] .top-right-menu-toggle, :root[data-immersive-strong][data-theme="dark"] .top-right-menu-dropdown, :root[data-immersive-strong][data-theme="dark"] :is(#ai-chat-panel,#arch-guide-panel) {
+            :root[data-immersive-strong][data-theme="dark"] #sidebar-background, :root[data-immersive-strong][data-theme="dark"] :is(#keyboard-toggle-btn, #plot-input-menu-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn, #arch-settings-btn, #arch-logout-btn, .theme-pill-btn), :root[data-immersive-strong][data-theme="dark"] #keyboard, :root[data-immersive-strong][data-theme="dark"] .rub-pill, :root[data-immersive-strong][data-theme="dark"] :is(.floating-pill-container, #show-sidebar-btn), :root[data-immersive-strong][data-theme="dark"] .top-right-menu-toggle, :root[data-immersive-strong][data-theme="dark"] .top-right-menu-dropdown, :root[data-immersive-strong][data-theme="dark"] :is(#ai-chat-panel,#arch-guide-panel) {
                 border: 1px solid var(--ui-surface-border-color) !important;
                 box-shadow: var(--arch-pill-shadow, inset 0 1px 2px rgba(0, 0, 0, 0.65), inset 0 0 6px rgba(0, 0, 0, 0.3), 0 8px 32px rgba(0, 0, 0, 0.4)) !important;
             }
@@ -3511,7 +3662,7 @@
                 background-color: rgba(30, 30, 30, 0.4);
             }
 
-            :root[data-immersive-ultra][data-immersive-ultra] .top-right-menu-toggle, :root[data-immersive-ultra][data-immersive-ultra] .top-right-menu-dropdown, :root[data-immersive-ultra][data-immersive-ultra] #zoom-pill, :root[data-immersive-ultra][data-immersive-ultra] :is(#status-pill, #show-sidebar-btn):not(.lg-glass-fallback), :root[data-immersive-ultra][data-immersive-ultra] :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn, .theme-pill-btn):not(.lg-glass-fallback), :root[data-immersive-ultra][data-immersive-ultra] #plot-actions-pill, :root[data-immersive-ultra][data-immersive-ultra] #code-pill, :root[data-immersive-ultra][data-immersive-ultra] #code-editor-pill, :root[data-immersive-ultra][data-immersive-ultra] :is(#geometry-interaction-prompt, .arch-archive-download-island), :root[data-immersive-ultra][data-immersive-ultra] #annotation-menu {
+            :root[data-immersive-ultra][data-immersive-ultra] .top-right-menu-toggle, :root[data-immersive-ultra][data-immersive-ultra] .top-right-menu-dropdown, :root[data-immersive-ultra][data-immersive-ultra] :is(#status-pill, #show-sidebar-btn):not(.lg-glass-fallback), :root[data-immersive-ultra][data-immersive-ultra] :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn, .theme-pill-btn):not(.lg-glass-fallback), :root[data-immersive-ultra][data-immersive-ultra] #plot-actions-pill, :root[data-immersive-ultra][data-immersive-ultra] #code-pill, :root[data-immersive-ultra][data-immersive-ultra] #code-editor-pill, :root[data-immersive-ultra][data-immersive-ultra] :is(#geometry-interaction-prompt, .arch-archive-download-island), :root[data-immersive-ultra][data-immersive-ultra] #annotation-menu {
                 background-color: var(--arch-glass-background, transparent) !important;
                 backdrop-filter: none !important;
                 -webkit-backdrop-filter: none !important;
@@ -3602,11 +3753,11 @@
                 display: none;
             }
 
-            :root[data-immersive-rage][data-immersive-rage] #keyboard .btn {
+            :root[data-immersive-rage][data-immersive-rage] #keyboard .btn:not(:where(#keyboard.arch-typeset #keyboard-page-4 .btn)) {
                 opacity: 0.8;
             }
 
-            :root[data-immersive-ultra][data-immersive-ultra] :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn):not(.lg-glass-fallback)::after, :root[data-immersive-ultra][data-immersive-ultra] #plot-actions-pill::after, :root[data-immersive-ultra][data-immersive-ultra] #code-pill::after, :root[data-immersive-ultra][data-immersive-ultra] #code-editor-pill::after, :root[data-immersive-ultra][data-immersive-ultra] .top-right-menu-toggle::after, :root[data-immersive-ultra][data-immersive-ultra] .top-right-menu-dropdown::after, :root[data-immersive-ultra][data-immersive-ultra] #zoom-pill::after, :root[data-immersive-ultra][data-immersive-ultra] #status-pill::after {
+            :root[data-immersive-ultra][data-immersive-ultra] :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn):not(.lg-glass-fallback)::after, :root[data-immersive-ultra][data-immersive-ultra] #plot-actions-pill::after, :root[data-immersive-ultra][data-immersive-ultra] #code-pill::after, :root[data-immersive-ultra][data-immersive-ultra] #code-editor-pill::after, :root[data-immersive-ultra][data-immersive-ultra] .top-right-menu-toggle::after, :root[data-immersive-ultra][data-immersive-ultra] .top-right-menu-dropdown::after, :root[data-immersive-ultra][data-immersive-ultra] #status-pill::after {
                 content: '';
                 position: absolute;
                 top: 0;
@@ -3619,15 +3770,15 @@
                 pointer-events: none;
             }
 
-            :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn):not(.lg-glass-fallback)::after, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #plot-actions-pill::after, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #code-pill::after, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #code-editor-pill::after, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] .top-right-menu-toggle::after, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] .top-right-menu-dropdown::after, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #zoom-pill::after, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #status-pill::after {
+            :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn):not(.lg-glass-fallback)::after, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #plot-actions-pill::after, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #code-pill::after, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #code-editor-pill::after, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] .top-right-menu-toggle::after, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] .top-right-menu-dropdown::after, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #status-pill::after {
                 background-color: rgba(0, 0, 0, 0.6);
             }
 
-            :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] .top-right-menu-toggle, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] .top-right-menu-dropdown, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #zoom-pill, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #status-pill, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn), :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #plot-actions-pill, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #code-pill, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #code-editor-pill, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] :is(#geometry-interaction-prompt, .arch-archive-download-island), :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] :is(#show-sidebar-btn, #arch-settings-btn, #arch-logout-btn), :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #annotation-menu {
+            :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] .top-right-menu-toggle, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] .top-right-menu-dropdown, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #status-pill, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn), :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #plot-actions-pill, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #code-pill, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #code-editor-pill, :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] :is(#geometry-interaction-prompt, .arch-archive-download-island), :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] :is(#show-sidebar-btn, #arch-settings-btn, #arch-logout-btn), :root[data-immersive-ultra][data-immersive-ultra][data-theme="dark"] #annotation-menu {
                 box-shadow: 0 8px 32px rgba(255, 255, 255, 0.4) !important;
             }
 
-            :root[data-glow-fallback][data-theme="dark"] .top-right-menu-toggle, :root[data-glow-fallback][data-theme="dark"] .top-right-menu-dropdown, :root[data-glow-fallback][data-theme="dark"] #zoom-pill, :root[data-glow-fallback][data-theme="dark"] #status-pill, :root[data-glow-fallback][data-theme="dark"] :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn), :root[data-glow-fallback][data-theme="dark"] #plot-actions-pill, :root[data-glow-fallback][data-theme="dark"] #code-pill, :root[data-glow-fallback][data-theme="dark"] #code-editor-pill, :root[data-glow-fallback][data-theme="dark"] :is(#geometry-interaction-prompt, .arch-archive-download-island), :root[data-glow-fallback][data-theme="dark"] :is(#show-sidebar-btn, #arch-settings-btn, #arch-logout-btn), :root[data-glow-fallback][data-theme="dark"] #annotation-menu {
+            :root[data-glow-fallback][data-theme="dark"] .top-right-menu-toggle, :root[data-glow-fallback][data-theme="dark"] .top-right-menu-dropdown, :root[data-glow-fallback][data-theme="dark"] #status-pill, :root[data-glow-fallback][data-theme="dark"] :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn), :root[data-glow-fallback][data-theme="dark"] #plot-actions-pill, :root[data-glow-fallback][data-theme="dark"] #code-pill, :root[data-glow-fallback][data-theme="dark"] #code-editor-pill, :root[data-glow-fallback][data-theme="dark"] :is(#geometry-interaction-prompt, .arch-archive-download-island), :root[data-glow-fallback][data-theme="dark"] :is(#show-sidebar-btn, #arch-settings-btn, #arch-logout-btn), :root[data-glow-fallback][data-theme="dark"] #annotation-menu {
                 box-shadow: 0 8px 32px rgba(255, 255, 255, 0.4) !important;
             }
 
@@ -3697,8 +3848,8 @@
             }
 
             #keyboard-toggle-btn {
-                height: 64px;
-                border-radius: 32px;
+                height: var(--plot-input-button-size, 64px);
+                border-radius: calc(var(--plot-input-button-size, 64px) / 2);
                 font-weight: bold;
                 font-size: 18px;
                 padding: 0 25px;
@@ -3712,22 +3863,22 @@
                 z-index: 10;
             }
 
-            :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn) {
+            :is(#keyboard-toggle-btn, #plot-input-menu-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn) {
                 background-color: var(--keyboard-toggle-bg-color, rgba(255, 255, 255, 0.65)) !important;
             }
 
-            :root[data-theme="dark"] :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn) {
+            :root[data-theme="dark"] :is(#keyboard-toggle-btn, #plot-input-menu-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn) {
                 background-color: var(--keyboard-toggle-bg-color, rgba(30, 30, 30, 0.6)) !important;
             }
 
-            :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn, #arch-settings-btn, #arch-logout-btn, .theme-pill-btn) {
+            :is(#keyboard-toggle-btn, #plot-input-menu-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn, #arch-settings-btn, #arch-logout-btn, .theme-pill-btn) {
                 backdrop-filter: var(--arch-pill-backdrop, blur(20px) saturate(180%));
                 -webkit-backdrop-filter: var(--arch-pill-backdrop, blur(20px) saturate(180%));
                 border: 1px solid var(--ui-surface-border-color);
                 box-shadow: var(--arch-pill-shadow, 0 8px 32px 0 rgba(31, 38, 135, 0.15));
             }
 
-            :root[data-theme="dark"] :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn, #arch-settings-btn, #arch-logout-btn, .theme-pill-btn) {
+            :root[data-theme="dark"] :is(#keyboard-toggle-btn, #plot-input-menu-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn, #arch-settings-btn, #arch-logout-btn, .theme-pill-btn) {
                 box-shadow: var(--arch-pill-shadow, 0 8px 32px 0 rgba(0, 0, 0, 0.4));
             }
 
@@ -4288,21 +4439,23 @@
                 filter: brightness(0) invert(1);
             }
 
+            /* The close button is neutral grey with an ink-coloured icon. */
             .anno-circle-btn.close-btn {
-                background-color: rgba(255, 59, 48, 0.15);
+                background-color: rgba(128, 128, 128, 0.15);
             }
 
             .anno-circle-btn.close-btn img {
-                filter: invert(27%) sepia(51%) saturate(2878%) hue-rotate(346deg) brightness(104%) contrast(97%);
-                opacity: 1;
+                filter: brightness(0);
+                opacity: 0.8;
             }
 
             .anno-circle-btn.close-btn:hover {
-                background-color: rgba(255, 59, 48, 0.8);
+                background-color: rgba(128, 128, 128, 0.3);
             }
 
             .anno-circle-btn.close-btn:hover img {
-                filter: brightness(0) invert(1);
+                filter: brightness(0);
+                opacity: 1;
             }
 
             :root[data-theme="dark"] .anno-circle-btn img {
@@ -4313,12 +4466,9 @@
                 filter: none;
             }
 
-            :root[data-theme="dark"] .anno-circle-btn.close-btn img {
-                filter: invert(27%) sepia(51%) saturate(2878%) hue-rotate(346deg) brightness(104%) contrast(97%);
-            }
-
+            :root[data-theme="dark"] .anno-circle-btn.close-btn img,
             :root[data-theme="dark"] .anno-circle-btn.close-btn:hover img {
-                filter: none;
+                filter: brightness(0) invert(1);
             }
 
             .annotation-sliders-container .slider-group {
@@ -4371,6 +4521,52 @@
                 user-select: none;
                 -webkit-user-select: none;
                 -webkit-touch-callout: none;
+            }
+
+            /* Annotation mode hides the sidebar: its undo and redo buttons sit in the bottom-right corner, without a
+               background, where the status pill is in the other modes. */
+            #annotation-history {
+                position: fixed;
+                right: 15px;
+                bottom: var(--plot-input-button-bottom, 30px);
+                z-index: 1010;
+                display: flex;
+                gap: 6px;
+            }
+
+            body.portrait-mode #annotation-history {
+                bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+            }
+
+            #annotation-history[hidden] {
+                display: none;
+            }
+
+            #annotation-history button {
+                width: 44px;
+                height: 44px;
+                padding: 0;
+                border: 0;
+                border-radius: 50%;
+                background: transparent;
+                display: grid;
+                place-items: center;
+                cursor: pointer;
+                -webkit-tap-highlight-color: transparent;
+            }
+
+            #annotation-history img {
+                width: 24px;
+                height: 24px;
+            }
+
+            #annotation-history button:disabled {
+                cursor: default;
+                opacity: .35;
+            }
+
+            :root[data-theme="dark"] #annotation-history img {
+                filter: invert(1);
             }
 
             .anno-circle-btn.annotation-mode-switch-btn.active, .anno-circle-btn.annotation-mode-switch-btn.active:hover {
@@ -4459,7 +4655,7 @@
             #entry-delete-modal .checkbox-modal { width: min(380px, calc(100vw - 64px)); }
             .object-confirmation-message { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
             .object-confirmation-option { gap: 12px; margin: 12px 0 4px; padding: 8px 0; border-bottom: none; font-size: 13px; cursor: pointer; }
-            .object-confirmation-option input[type="checkbox"]:focus-visible { outline: 2px solid var(--text-color-accent); outline-offset: 3px; }
+            .object-confirmation-option:has(input:focus-visible) { background-image: var(--arch-focus-fill); }
             .object-confirmation-setting .custom-switch-container:has(input:disabled) { opacity: .5; cursor: default; }
 
             @keyframes modal-slide-up {
@@ -4576,11 +4772,6 @@
                 cursor: default;
             }
 
-            :is(.checkbox-modal-btn, .arch-modal-action):focus-visible {
-                outline: 2px solid var(--text-color-accent);
-                outline-offset: 2px;
-            }
-
             :root[data-immersive-strong] :is(.checkbox-modal-btn, .arch-modal-action) {
                 box-shadow: inset 0 1px 2px var(--arch-modal-edge-light);
             }
@@ -4689,7 +4880,6 @@
 
             .cloud-search-input:focus {
                 border-color: rgba(100, 150, 255, 0.6);
-                box-shadow: 0 0 30px rgba(100, 150, 255, 0.3), 0 8px 32px 0 rgba(31, 38, 135, 0.15);
             }
 
             .cloud-search-input.rubbable, .cloud-search-input.rubbable:hover, .cloud-search-input.rubbable:active {
@@ -5160,6 +5350,27 @@
             .top-right-menu-toggle.has-script-control { height: 150px; }
             .top-right-menu-toggle.ai-entry-hidden { height: 50px; }
             .top-right-menu-toggle.ai-entry-hidden.has-script-control { height: 100px; }
+            /* Operation mode copy under the AI entry (portrait layouts hide the status pill). */
+            .top-right-menu-toggle.has-mode-control { height: 150px; }
+            .top-right-menu-toggle.has-script-control.has-mode-control { height: 200px; }
+            .top-right-menu-toggle.ai-entry-hidden.has-mode-control { height: 100px; }
+            .top-right-menu-toggle.ai-entry-hidden.has-script-control.has-mode-control { height: 150px; }
+            .trm-mode-icon {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                flex: 1;
+                width: 100%;
+                min-height: 0;
+                padding: 0;
+                border: none;
+                background: transparent;
+                color: inherit;
+                cursor: pointer;
+            }
+            .trm-mode-icon[hidden] { display: none; }
+            .trm-mode-icon img { width: 26px; height: 26px; pointer-events: none; }
+            body[data-annotation-editing-blocked="true"] .trm-mode-icon { opacity: .35; cursor: not-allowed; pointer-events: none; }
             .trm-folded-controls { display: flex; flex-direction: column; width: 100%; height: 100%; }
             .trm-folded .trm-ai-icon img { filter: invert(34%) sepia(62%) saturate(2800%) hue-rotate(262deg) brightness(105%) contrast(96%) !important; }
             .trm-script-icon {
@@ -5177,7 +5388,6 @@
             }
             .trm-script-icon[hidden] { display: none; }
             .trm-script-icon img { width: 22px; height: 22px; pointer-events: none; }
-            #top-right-script-btn:focus-visible, #top-right-menu-icon:focus-visible { outline: 2px solid var(--text-color-accent); outline-offset: -4px; border-radius: 25px; }
             :root #top-right-script-btn.is-stopping img, :root #top-right-menu-dropdown .trm-script-icon.is-stopping img, :root #global-script-stop-btn.is-running img {
                 filter: brightness(0) saturate(100%) invert(35%) sepia(95%) saturate(1705%) hue-rotate(333deg) brightness(105%) contrast(94%);
             }
@@ -5573,6 +5783,13 @@
                 display: flex;
             }
 
+            /* Centre the collapse and home buttons on the 输入表达式 button: that button is 64px tall at
+               20px from the viewport bottom (centre 52px up); the sidebar, which contains these 52px
+               buttons, ends 15px above the viewport bottom, so 52 - 15 - 26 = 11px. */
+            body.portrait-mode :is(#portrait-collapse-btn, #portrait-nav-toggle-btn) {
+                bottom: 11px;
+            }
+
             #show-sidebar-btn:active {
                 animation: pill-squish 0.28s ease-out forwards;
                 box-shadow: 0 0 30px rgba(255, 255, 255, 0.55), 0 0 60px rgba(255, 255, 255, 0.2), 0 4px 12px rgba(0,0,0,0.15);
@@ -5701,8 +5918,9 @@
                     left: calc(10px + 200px) !important;
                 }
 
+                /* Positioned inside #sidebar (its will-change creates the containing block): mirror the Collapse button's 20px inset. */
                 body.portrait-mode #portrait-nav-toggle-btn {
-                    left: calc(10px + 400px - 52px - 10px) !important;
+                    left: calc(390px - 52px - 20px) !important;
                     right: auto !important;
                 }
 
@@ -5779,21 +5997,11 @@
                 height: 24px;
             }
 
-            #zoom-pill {
-                height: 150px;
-                right: 15px;
-                top: 50%;
-                transform: translateY(-50%) translateX(20px) scale(0.85);
-            }
-
-            #zoom-pill.show {
-                transform: translateY(-50%) translateX(0) scale(1);
-            }
-
             #status-pill {
                 height: 140px;
                 right: 15px;
-                bottom: 45px;
+                /* Bottom edge level with the 「输入表达式」 button. */
+                bottom: var(--plot-input-button-bottom, 30px);
                 transform: translateX(20px) scale(0.85);
             }
 
@@ -5814,8 +6022,6 @@
                 transition: width .32s ease, height .32s ease, border-radius .32s ease, opacity .3s ease, transform .3s ease, visibility .3s;
             }
             #status-pill { height: 186px; }
-            #status-pill.coordinate-mode-3d { height: 140px; }
-            #status-pill.coordinate-mode-3d #coordinate-settings-btn { display: none; }
             #coordinate-settings-btn { border: 0; padding: 0; background: transparent; color: var(--text-color-default); }
             #status-pill.z-height-open {
                 width: min(360px, calc(100vw - 30px));
@@ -5843,7 +6049,6 @@
             .axis-settings-grid > span { text-align: center; opacity: .7; }
             .axis-settings-grid > label { font-size: 14px; text-align: center; }
             .axis-settings-grid input { width: 100%; min-width: 0; box-sizing: border-box; height: 32px; padding: 4px 6px; border: 1px solid currentColor; border-color: color-mix(in srgb, currentColor 22%, transparent); border-radius: 7px; color: inherit; background: transparent; font: inherit; }
-            .axis-settings-grid input:focus { outline: 2px solid var(--accent-color, #3986ff); outline-offset: 1px; }
             .axis-settings-grid input:disabled { opacity: .45; }
             .axis-settings-grid input[aria-invalid="true"] { border-color: #d33; }
             .axis-settings-grid [hidden] { display: none; }
@@ -5878,7 +6083,6 @@
             #z-height-reset-btn img { width: 22px; height: 22px; filter: brightness(0); }
             :root[data-theme="dark"] #z-height-reset-btn img { filter: brightness(0) invert(1); }
             #z-height-reset-btn:disabled { opacity: .4; cursor: default; }
-            body[data-annotation-editing-blocked="true"] #var-lock-btn.z-view-trigger { opacity: 1; pointer-events: auto; cursor: pointer; }
             @media (prefers-reduced-motion: reduce) { #status-pill { transition: none; } }
 
             /* [01.17] 按压反馈与颜色选择器
@@ -5938,14 +6142,6 @@
                 background: radial-gradient(circle at center, var(--rub-glow-color, rgba(255, 255, 255, 0.18)) 0%, transparent 70%);
             }
 
-            #zoom-pill.rubbable {
-                transform: translateY(-50%) translateX(20px) translate(var(--rub-tx, 0px), var(--rub-ty, 0px)) scale(calc(0.85 * var(--rub-sx, 1)), calc(0.85 * var(--rub-sy, 1)));
-            }
-
-            #zoom-pill.rubbable.show {
-                transform: translateY(-50%) translateX(0) translate(var(--rub-tx, 0px), var(--rub-ty, 0px)) scale(calc(1 * var(--rub-sx, 1)), calc(1 * var(--rub-sy, 1)));
-            }
-
             #status-pill.rubbable {
                 transform: translateX(20px) translate(var(--rub-tx, 0px), var(--rub-ty, 0px)) scale(calc(0.85 * var(--rub-sx, 1)), calc(0.85 * var(--rub-sy, 1)));
             }
@@ -5980,13 +6176,13 @@
                 transition: box-shadow 0.3s ease, background-color 0.3s ease, width 0.1s ease-out, transform 0.08s ease-out;
             }
 
-            :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn).rubbable, :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn).rubbable:hover, :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn).rubbable:active, .rub-pill.rubbable, .rub-pill.rubbable:hover, .rub-pill.rubbable:active, .blue-pill-btn.rubbable, .blue-pill-btn.rubbable:hover, .blue-pill-btn.rubbable:active, .purple-pill-btn.rubbable, .purple-pill-btn.rubbable:hover, .purple-pill-btn.rubbable:active, .theme-pill-btn.rubbable {
+            :is(#keyboard-toggle-btn, #plot-input-menu-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn).rubbable, :is(#keyboard-toggle-btn, #plot-input-menu-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn).rubbable:hover, :is(#keyboard-toggle-btn, #plot-input-menu-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn).rubbable:active, .rub-pill.rubbable, .rub-pill.rubbable:hover, .rub-pill.rubbable:active, .blue-pill-btn.rubbable, .blue-pill-btn.rubbable:hover, .blue-pill-btn.rubbable:active, .purple-pill-btn.rubbable, .purple-pill-btn.rubbable:hover, .purple-pill-btn.rubbable:active, .theme-pill-btn.rubbable {
                 touch-action: none;
                 transform: translate(var(--rub-tx, 0px), var(--rub-ty, 0px)) scale(calc(var(--press-scale, 1) * var(--rub-sx, 1)), calc(var(--press-scale, 1) * var(--rub-sy, 1)));
                 transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), transform var(--arch-release-timing);
             }
 
-            :is(#keyboard-toggle-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn).rubbable.rubbing, .rub-pill.rubbable.rubbing, .blue-pill-btn.rubbable.rubbing, .purple-pill-btn.rubbable.rubbing, .theme-pill-btn.rubbable.rubbing {
+            :is(#keyboard-toggle-btn, #plot-input-menu-btn, #portrait-collapse-btn, #portrait-nav-toggle-btn).rubbable.rubbing, .rub-pill.rubbable.rubbing, .blue-pill-btn.rubbable.rubbing, .purple-pill-btn.rubbable.rubbing, .theme-pill-btn.rubbable.rubbing {
                 --press-scale: 1.1;
                 transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), transform var(--arch-press-timing);
             }
@@ -6049,11 +6245,11 @@
                 z-index: 2;
             }
 
-            :root[data-theme="dark"] :is(#status-pill, #zoom-pill) {
+            :root[data-theme="dark"] :is(#status-pill) {
                 background-color: var(--floating-surface-bg-color, rgba(30, 30, 30, 0.4));
             }
 
-            :root[data-theme="dark"] :is(#status-pill, #zoom-pill, #show-sidebar-btn) {
+            :root[data-theme="dark"] :is(#status-pill,  #show-sidebar-btn) {
                 border: 1px solid rgba(255, 255, 255, 0.1);
             }
 
@@ -6836,6 +7032,10 @@
             :root[data-theme="dark"] #ai-chat-compose-exit-btn img { filter: brightness(0) invert(1); }
             :is(#ai-chat-panel,#arch-guide-panel).ai-compat-composing #ai-chat-attach-btn { grid-column: 3; grid-row: 1; }
             :is(#ai-chat-panel,#arch-guide-panel).ai-compat-composing #ai-chat-send-btn { grid-column: 4; grid-row: 1; }
+            :is(#ai-chat-panel,#arch-guide-panel).ai-compat-composing #ai-chat-input-area.ai-chat-has-camera { grid-template-columns: max-content 1fr 40px 40px 40px; }
+            :is(#ai-chat-panel,#arch-guide-panel).ai-compat-composing .ai-chat-has-camera #ai-chat-camera-btn { grid-column: 3; grid-row: 1; }
+            :is(#ai-chat-panel,#arch-guide-panel).ai-compat-composing .ai-chat-has-camera #ai-chat-attach-btn { grid-column: 4; grid-row: 1; }
+            :is(#ai-chat-panel,#arch-guide-panel).ai-compat-composing .ai-chat-has-camera #ai-chat-send-btn { grid-column: 5; grid-row: 1; }
 
             :root[data-theme="dark"] #ai-chat-input {
                 border-color: rgba(255, 255, 255, 0.15);
@@ -7027,8 +7227,7 @@
             }
 
             #ai-chat-model-menu .ai-chat-preference input:focus-visible + .custom-switch .custom-switch-track {
-                outline: 2px solid var(--text-color-accent, #0788ff);
-                outline-offset: 3px;
+                background-image: var(--arch-focus-fill);
             }
 
             #ai-chat-model-menu .ai-chat-preference input:disabled + .custom-switch .custom-switch-track {
@@ -7443,8 +7642,7 @@
                 touch-action: none;
             }
             .ai-thinking-switch:has(#ai-thinking-mode:focus-visible) {
-                outline: 2px solid var(--text-color-accent, #0788ff);
-                outline-offset: 2px;
+                background-image: var(--arch-focus-fill);
             }
             .ai-thinking-switch:has(#ai-thinking-mode:disabled) { opacity: .6; }
             #ai-thinking-mode:disabled { cursor: default; }
@@ -7506,7 +7704,7 @@
             #ai-mode-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 46px; height: 46px; opacity: 0; }
             #ai-mode-slider::-moz-range-track { height: 23px; background: transparent; }
             #ai-mode-slider::-moz-range-thumb { width: 46px; height: 46px; opacity: 0; }
-            #ai-mode-slider:focus-visible { outline: 2px solid var(--text-color-accent, #0788ff); outline-offset: 3px; border-radius: 14px; }
+            #ai-mode-slider:focus-visible { background-image: var(--arch-focus-fill); border-radius: 14px; }
             #ai-mode-name { font-size: 23px; line-height: 1.4; text-align: center; font-weight: 650; }
             #ai-chat-model-select .ai-chat-model-label {
                 color: #626974;
@@ -7529,7 +7727,7 @@
             #arch-ai-operation-halo.is-preview::before { background: conic-gradient(from var(--arch-ai-halo-angle), #528fff, #a060ee, #6c5bef, #63b0ff, #528fff); animation: arch-ai-halo-flow 1s linear infinite; }
             @media (prefers-reduced-motion: reduce) { #arch-ai-operation-halo.is-preview::before { animation: none; } }
 
-            #ai-chat-attach-btn {
+            #ai-chat-attach-btn, #ai-chat-camera-btn {
                 width: 40px;
                 height: 40px;
                 border-radius: 50%;
@@ -7543,12 +7741,16 @@
                 color: var(--text-color-default);
             }
 
-            :root[data-theme="dark"] #ai-chat-attach-btn {
+            #ai-chat-camera-btn[hidden] { display: none; }
+            #ai-chat-camera-btn:disabled { opacity: .38; cursor: default; }
+            :root[data-theme="dark"] #ai-chat-camera-btn img { filter: invert(1); }
+
+            :root[data-theme="dark"] #ai-chat-attach-btn, :root[data-theme="dark"] #ai-chat-camera-btn {
                 border-color: rgba(255, 255, 255, 0.15);
                 background: rgba(255, 255, 255, 0.08);
             }
 
-            #ai-chat-attach-btn:hover {
+            #ai-chat-attach-btn:hover, #ai-chat-camera-btn:not(:disabled):hover {
                 background: rgba(0, 0, 0, 0.12);
             }
 
@@ -7795,6 +7997,9 @@
             :root[data-theme="dark"] .axis-settings-icon { filter:brightness(0) invert(1); }
             #axis-settings-close img { width:24px; height:24px; }
             #coordinate-settings-btn img, #status-pill.coordinate-mode-3d #pill-edit-icon { width:19.2px; height:19.2px; }
+            #status-pill #var-lock-btn #pill-edit-icon { width:26px; height:26px; }
+            /* Phone layout: the operation-mode switch lives in the top-right pill instead. */
+            body.mode-control-top #status-pill #var-lock-btn { display:none !important; }
             #top-right-menu-dropdown .trm-item[data-action="coordinate-settings-btn"] img { width:16px; height:16px; }
             #status-pill { transform-origin: bottom right; }
             #status-pill.axis-panel-animating, #status-pill.axis-panel-animating.rubbable, #status-pill.z-height-open.rubbable { transform: none; }
@@ -7807,7 +8012,7 @@
             .axis-settings-grid input::-webkit-inner-spin-button,.axis-settings-grid input::-webkit-outer-spin-button { appearance:none; margin:0; }
             #status-pill.z-height-open.axis-keyboard-open, body.portrait-mode:not(.bigscreen-view) #status-pill.z-height-open.axis-keyboard-open { bottom:var(--axis-keyboard-bottom); max-height:var(--axis-available-height); z-index:950; }
 
-            .axis-settings-grid input.axis-input-active { border-color:var(--text-color-accent,#3986ff); outline:2px solid var(--text-color-accent,#3986ff); outline-offset:1px; }
+            .axis-settings-grid input.axis-input-active { background-image: var(--arch-focus-fill); }
             .axis-statistics-option { display:flex; align-items:center; justify-content:space-between; margin-top:12px; font-size:15px; }
             .axis-statistics-option[hidden] { display:none; }
             #status-pill.z-height-open.axis-statistics-mode { height:auto; }
@@ -7829,6 +8034,6 @@ body.portrait-mode #status-pill:is(.z-height-open,.axis-panel-animating) { displ
 #ordered-drawing-icon { width: 20px; height: 20px; vertical-align: middle; margin-right: 7px; }
 :root:not([data-theme="dark"]) :is(#ordered-drawing-icon,#arch-guide-header-icon,#fullscreen-icon.arch-app-guide-icon) { filter: none !important; }
 :root[data-theme="dark"] :is(#ordered-drawing-icon,#arch-guide-header-icon,#fullscreen-icon.arch-app-guide-icon) { filter: invert(1) !important; }
-#status-pill #fullscreen-icon.arch-app-guide-icon { width: 25.92px; height: 25.92px; object-fit: contain; }
-:root #status-pill #fullscreen-icon.arch-app-update-icon { filter: brightness(0) saturate(100%) invert(24%) sepia(94%) saturate(4665%) hue-rotate(350deg) brightness(100%) contrast(107%) !important; transition: none !important; }
+/* 2D/3D switch in the status pill (formerly the manual button). */
+#status-pill #dimension-toggle-label { display: block; font-family: 'HarmonyOS_SC', Arial, sans-serif; font-weight: normal; font-size: 15px; line-height: 1; letter-spacing: .02em; color: var(--text-color-default, #000); pointer-events: none; }
 

@@ -1,7 +1,7 @@
 /* Arch Dev Tools 源码注释 · Arch 2.0.10 本地模块，资源路径 /assets/1efa58bbbb7c3af2/arch-cloud-ui-shared.4d500985cb7ab31090ae8608.js。 · SHA-256 4d500985cb7ab31090ae8608b50ebca3fd24181627beb5ca8722ca4223a4a3fd */
 
 (() => {
-    const modalSelector = '.cloud-upload-modal, .checkbox-modal, .arch-app-guide-sheet, .arch-update-card, .arch-welcome, #arch-auth-overlay, dialog';
+    const modalSelector = '.cloud-upload-modal, .checkbox-modal, .arch-app-guide-sheet, .arch-update-card, .arch-welcome, #arch-auth-overlay, dialog:not(#keyboard-catalog)';
     const modalButtons = `:is(${modalSelector}) button:not(.fp-partition-btn, .arch-auth-tab)`;
     const primaryAction = '.checkbox-confirm, .arch-app-guide-actions .primary, #arch-app-guide-next, #arch-update-now, .arch-auth-primary, .arch-auth-danger';
     function prepareModalButtons() {
